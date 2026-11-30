@@ -2,6 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import conf from "@/utils/conf";
+import { maskSecrets } from "@/utils/secrets";
+import { authEnabled } from "@/utils/tenant";
+import { isLocalWorkspaceRequest } from "@/utils/workspace";
 
 export const controlStateSchema = z.object({
   directory: z.string().max(4096).nullable(),
@@ -58,6 +61,16 @@ export function authorizeMcp(req: Request) {
 export function assertAppRequest(req: Request) {
   getAppOrigin(req);
   if (req.get("x-toonflow-workspace") !== "1") throw Object.assign(new Error("只允许 MILI MILI 页面访问控制连接"), { status: 403 });
+}
+
+export function maskAppSettings(req: Request, settings: Record<string, unknown>) {
+  const masked = maskSecrets(settings);
+  const mcp = settings.mcp as { token?: unknown } | undefined;
+  // 本机页面需要实际凭证来注册控制连接；其余设置仍按原规则脱敏。
+  if (!authEnabled() && isLocalWorkspaceRequest(req) && typeof mcp?.token === "string") {
+    masked.mcp = { ...masked.mcp as object, token: mcp.token };
+  }
+  return masked;
 }
 
 export function assertControlRequest(req: Request) {

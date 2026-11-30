@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
-import { fromJsonSchema, isInitializeRequest, McpServer, ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
+import { fromJsonSchema, McpServer, ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import type { CallToolResult, ReadResourceResult, Resource } from "@modelcontextprotocol/server";
 import { Router } from "express";
 import type { Request } from "express";
@@ -98,7 +98,8 @@ export function createMcpRouter(options: McpOptions) {
       }
       const sessionId = request.get("mcp-session-id");
       let transport = sessionId ? sessions.get(sessionId) : undefined;
-      if (!sessionId && isInitializeRequest(request.body)) {
+      // ACT: 由传输层解析并校验首次 POST，只有有效的初始化请求才会登记会话。
+      if (!sessionId && request.method === "POST") {
         transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: randomUUID,
           onsessioninitialized: id => { sessions.set(id, transport!); },

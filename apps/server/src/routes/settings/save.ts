@@ -6,7 +6,7 @@ import { validateFields } from "@/lib/middleware";
 import { success } from "@/lib/responseFormat";
 import { maxSystemPromptLength } from "@/agent/runtime/prompt";
 import { t } from "@/lib/i18n";
-import { maskSecrets, restoreSecrets } from "@/utils/secrets";
+import { restoreSecrets } from "@/utils/secrets";
 import { assertPublicHttpUrl } from "@/utils/ssrf";
 import { modelSelectionSchema } from "@/utils/modelSelection";
 
@@ -49,7 +49,8 @@ export default router.put("/", validateFields({ settings: z.record(z.string(), z
   if (expected && expected !== currentRevision && revision !== currentRevision) throw Object.assign(new Error("设置或项目列表已在其他页面修改，未覆盖最新数据，请重新打开页面核对"), { status: 409 });
   u.conf.set("settings", settings);
   const saved = u.conf.get("settings", {});
+  res.set("Cache-Control", "no-store");
   res.set("x-settings-revision", createHash("sha256").update(JSON.stringify(saved)).digest("hex"));
   await u.mcpRuntime.reloadMcpRuntime();
-  res.json(success(maskSecrets(saved), "设置已保存"));
+  res.json(success(u.mcpControl.maskAppSettings(req, saved), "设置已保存"));
 });
