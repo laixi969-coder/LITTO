@@ -41,8 +41,10 @@ export const storySceneSchema = z.strictObject({
 const canonSchema = z.strictObject({ id, entity: text(150).min(1), statement: text(1500).min(1), sceneId: z.string().regex(/^s\d{2,3}$/) });
 const threadSchema = z.strictObject({ id, question: text(1500).min(1), setupSceneId: z.string().regex(/^s\d{2,3}$/), payoffSceneId: z.string().regex(/^s\d{2,3}$/).optional(), status: z.enum(["open", "paid", "abandoned"]), reason: text(1000) });
 export const storyDraftSchema = z.strictObject({ title: text(150).min(1), outline: text(12000), scenes: z.array(storySceneSchema).min(1).max(100), canon: z.array(canonSchema).max(300), threads: z.array(threadSchema).max(100) });
+export const shortDramaExcludedTopics = ["炫富", "拜金", "重生", "家长里短", "萌宝", "擦边", "团宠"] as const;
 export const storyIssueSchema = z.strictObject({
-  id, sceneId: z.string().regex(/^s\d{2,3}$/), category: z.enum(["contradiction", "comprehension", "taste"]),
+  id, sceneId: z.union([z.string().regex(/^s\d{2,3}$/), z.enum(["剧名", "剧情简介与大纲"])]), category: z.enum(["contradiction", "comprehension", "taste"]),
+  restrictedTopic: z.enum(shortDramaExcludedTopics).optional().describe("短剧或漫剧实际使用的受限题材或卖点，需有该集场或指定材料的原文依据"),
   quote: text(2000).min(1), problem: text(2000).min(1), basis: text(2000).min(1), suggestion: text(2000).min(1),
 });
 const storyEvidenceSchema = z.strictObject({
@@ -153,6 +155,35 @@ export function advertisingBriefContext(project: StoryProject) {
 export function isShortDrama(brief: StoryProject["brief"]) {
   return brief.kind === "serial" && brief.serialFormat === "short";
 }
+
+export const shortDramaTopicGuide = `MILI MILI 短剧、漫剧项目选题规则
+本规则按目标作品的实际形式执行，含真人短剧、带货短剧、动态漫和动画微短剧。新建时在简报题材或框架的作品形式中写明实际形式，供后续各集沿用。
+排除题材及卖点：${shortDramaExcludedTopics.join("、")}。选方向、写框架和分集大纲时先筛选；续写、改编和局部改写同样核对。优先考虑玄幻修仙、古代言情、武侠、游戏，也可面向男频。其他符合限制的方向仍可采用。
+按实际情节和呈现判断：用身价排场压人、用财富衡量感情、带前世记忆重活一次、靠家庭琐争撑戏、让幼童卖萌撮合、用性暗示引流、让众人无条件偏宠主角，都要替换。正常财物往来、批评拜金、亲子关系、伙伴互助或游戏读档本身不构成这些题材。
+核对剧名、剧情简介、封面、每集正文、对白、分镜和集尾悬念。文字审稿在 issues 引用原句并说明对应题材和改法，修订后再推荐采用。分析本作封面时，在资料观察中注明画面位置、可见文案与具体问题。仅有文字时说明封面画面待核。保留导入原稿和已采用版本，在新候选中修订。`;
+
+export function usesShortDramaTopics(project: StoryProject, task = "") {
+  const { brief } = project;
+  if (isShortDrama(brief) || brief.kind === "shortDramaCommerce") return true;
+  // ACT: 漫剧可从普通故事和 CG 入口创建。优先取项目形式，任务只取指令首行和明确的形式字段，避免把附带的原稿当成目标作品。
+  const framework = project.frameworks.at(-1);
+  const request = task.split("\n").filter((line, index) => index === 0 || /^\s*(?:项目|作品)?(?:形式|类型|形态|媒介)\s*[:：]/.test(line));
+  const descriptions = [brief.genre, brief.idea, brief.intent, brief.tone, brief.constraints, framework?.basis === storyFrameworkBasis(project) ? framework?.format : "", ...request].join("\n");
+  const medium = /[短漫][剧劇]|[动動][态態]漫|\b(?:motion comics?|short dramas?|vertical dramas?|micro[ -]?dramas?)\b/gi;
+  for (const clause of descriptions.split(/[，,。；;！？!?\n]/)) {
+    for (const match of clause.matchAll(medium)) {
+      const before = clause.slice(0, match.index);
+      const after = clause.slice(match.index + match[0].length);
+      if (brief.kind === "serial" && brief.serialFormat === "medium" && !/漫|comic/i.test(match[0]) && !/(?:改成|改编成|改拍成)$/.test(before)) continue;
+      if (/(?:参考|參考|借[鉴鑒]|模仿|改[编編]自|原作是|inspired by)(?:(?!写一部|做一部|创作|改成|写成|拍成).){0,30}$/i.test(before)) continue;
+      if (/(?:不是|并非|不要|不做|不写|不拍|不用|不采用|勿用|避免|without|instead of).{0,16}$/i.test(before)) continue;
+      if (/^(?:编剧|編劇|导演|演員|演员|剧组|片场|行业|的?(?:节奏|风格|拍法)|改(?:成|编成|拍成)(?:电影|長片|长片|中剧))/.test(after)) continue;
+      return true;
+    }
+  }
+  return brief.kind === "serial" && !brief.serialFormat && !medium.test(descriptions) && !/[中长長][剧劇]|[长長]篇[剧劇]集/.test(descriptions);
+}
+
 export function newStoryProject(): StoryProject {
   return { littoStory: 1, version: 0, visualBoard: [], brief: { kind: "story", idea: "", audience: "", channel: "", intent: "", genre: "", tone: "", ending: "", duration: 60, constraints: "" }, frameworks: [], expansions: [], sources: [], directions: [], revisions: [], reviews: [], boards: {}, previews: [], releases: [], learnings: [], approvals: [] };
 }

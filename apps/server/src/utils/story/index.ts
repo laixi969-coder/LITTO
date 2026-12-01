@@ -7,7 +7,7 @@ import { cloud } from "@/lib/cloud";
 import { listProjectCharacters } from "@/utils/media/projectCast";
 import type { QuestionContext } from "@toonflow/tools-scaffold/runtime";
 import { inspectStoryLogic } from "@toonflow/tool-scene-list/storyLogic";
-import { storyFrameworkBasis, storyFrameworkReady, usesStoryFramework, storyExpansionLabels } from "@toonflow/tool-scene-list/storyProject";
+import { storyFrameworkBasis, storyFrameworkReady, usesShortDramaTopics, usesStoryFramework, storyExpansionLabels } from "@toonflow/tool-scene-list/storyProject";
 
 const fileName = "storyProject.json";
 function fail(message: string, status = 400): never { throw Object.assign(new Error(message), { status }); }
@@ -43,6 +43,10 @@ async function validateApproval(directory: string, project: StoryProject, revisi
   await checkSources(directory, project.sources);
   if (storyStale(project, revision)) fail("故事依据已更新，请核对并保存新版本后再采用", 409);
   if (project.sources.some(source => source.purpose === "fact" && !source.confirmed)) fail("作为事实使用的资料尚未确认");
+  if (project.approvedId !== revisionId && usesShortDramaTopics(project)) {
+    const issue = project.reviews.filter(review => review.revisionId === revisionId).flatMap(review => review.issues).find(issue => issue.restrictedTopic);
+    if (issue) fail(`本版本的${issue.sceneId}使用了受限题材「${issue.restrictedTopic}」：${issue.quote}。请修订后采用新版本。`, 409);
+  }
   return revision;
 }
 export async function requestStoryApproval(directory: string, toolCallId: string, revisionId: string, question: QuestionContext, signal?: AbortSignal) {
@@ -113,6 +117,7 @@ export async function requestStoryDecision(directory: string, toolCallId: string
     case "decideIssue": {
       const review = project.reviews.find(item => item.id === decision.reviewId) ?? fail("审稿记录不存在");
       const issue = review.issues.find(item => item.id === decision.issueId) ?? fail("问题不存在");
+      if (issue.restrictedTopic) fail("请按受限题材的审稿意见修订新版本", 409);
       const revision = project.revisions.find(item => item.id === review.revisionId) ?? fail("故事版本不存在");
       title = `确认保留：${revision.title} · ${issue.sceneId}`;
       if (review.decisions[issue.id]) return { title, applied: true, answer: `此问题已有保留决定：${review.decisions[issue.id]!.reason}` };
@@ -251,9 +256,15 @@ export async function applyStoryAction(directory: string, expectedVersion: numbe
         const revision = getRevision(action.value.revisionId);
         if (new Set(action.value.issues.map(issue => issue.id)).size !== action.value.issues.length) fail("审稿问题 ID 重复");
         if (action.value.coverage.some(id => !revision.scenes.some(scene => scene.sceneId === id))) fail("审稿范围包含不存在的场次");
+        if (action.value.issues.some(issue => issue.restrictedTopic) && !usesShortDramaTopics(project)) fail("短剧题材限制仅适用于短剧或漫剧项目");
         for (const issue of action.value.issues) {
-          const scene = revision.scenes.find(scene => scene.sceneId === issue.sceneId);
-          if (!scene || !action.value.coverage.includes(issue.sceneId) || !scene.text.includes(issue.quote)) fail("审稿引句必须精确来自本版本已审阅场次");
+          if (issue.sceneId === "剧名" || issue.sceneId === "剧情简介与大纲") {
+            const material = issue.sceneId === "剧名" ? revision.title : revision.outline;
+            if (!issue.restrictedTopic || !material.includes(issue.quote)) fail("题材审稿引句必须精确来自指定的剧名、简介或大纲");
+          } else {
+            const scene = revision.scenes.find(scene => scene.sceneId === issue.sceneId);
+            if (!scene || !action.value.coverage.includes(issue.sceneId) || !scene.text.includes(issue.quote)) fail("审稿引句必须精确来自本版本已审阅场次");
+          }
         }
         if (action.value.quality && revision.scenes.some(scene => !action.value.coverage.includes(scene.sceneId))) fail("因果与结尾质量审读须完整覆盖本版本全部场次，局部审稿请只记录对应issues");
         for (const evidence of Object.values(action.value.quality ?? {})) {
@@ -269,7 +280,8 @@ export async function applyStoryAction(directory: string, expectedVersion: numbe
       }
       case "decideIssue": {
         const review = project.reviews.find(item => item.id === action.reviewId) ?? fail("审稿记录不存在");
-        if (!review.issues.some(item => item.id === action.issueId)) fail("问题不存在");
+        const issue = review.issues.find(item => item.id === action.issueId) ?? fail("问题不存在");
+        if (issue.restrictedTopic) fail("请按受限题材的审稿意见修订新版本", 409);
         if (review.decisions[action.issueId]?.reason === action.reason) return project;
         review.decisions[action.issueId] = { reason: action.reason, at: now }; break;
       }

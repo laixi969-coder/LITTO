@@ -33,7 +33,7 @@ import { createStoryPlanning } from "@/utils/story/planning";
 import { createStoryRedTeamReviewer, reviewStoryText } from "@/utils/story/review";
 import { createStoryWriter } from "@/utils/story/writing";
 import { readStoryProject } from "@/utils/story";
-import { isAdvertisingKind, isShortDrama, storyFrameworkReady } from "@toonflow/tool-scene-list/storyProject";
+import { isAdvertisingKind, isShortDrama, storyFrameworkReady, usesShortDramaTopics } from "@toonflow/tool-scene-list/storyProject";
 
 type AgentOptions = {
   prompt: string;
@@ -140,14 +140,15 @@ export async function run(
         if (entry.type !== "message" || entry.message.role !== "user") return [];
         const content = entry.message.content;
         return [typeof content === "string" ? content : content.filter(part => part.type === "text").map(part => part.text).join("\n")];
-      }).findLast(content => /故事|剧本|短剧/.test(content.split("\n", 1)[0] ?? "") && /写|创作|生成|成稿/.test(content.split("\n", 1)[0] ?? ""));
+      }).findLast(content => /故事|剧本|短剧|漫剧|动态漫/.test(content.split("\n", 1)[0] ?? "") && /写|创作|生成|成稿/.test(content.split("\n", 1)[0] ?? ""));
       if (previous) taskIntent = `${previous.split("\n", 1)[0]}\n本轮要求：${taskIntent}`;
     }
     const storyTask = `${taskIntent}\n${prompt.split("\n").slice(1).join("\n")}`;
     const ruleTask = requiresStoryRuleValidation(storyTask);
     const storyProject = await readStoryProject(cwd);
+    const checkDramaTopics = usesShortDramaTopics(storyProject, storyTask);
     // ACT: 只有明确要求纯文字交稿才启用文字交付门控；普通故事创作可能需要工作台与后续制作。
-    const enforceStoryDelivery = (storyFrameworkReady(storyProject) && storyProject.frameworkApproval?.step === "draft" || !storyProject.frameworks.length && storyProject.revisions.length > 0) && (ruleTask || /故事|剧本|短剧/.test(taskIntent)) && /写|创作|生成|成稿/.test(taskIntent) && /(?:只|仅)(?:交|要|输出)[^。；\n]*(?:正文|故事|文字)/.test(taskIntent) && !/(?:只|仅)(?:审|评|分析)/.test(taskIntent);
+    const enforceStoryDelivery = (storyFrameworkReady(storyProject) && storyProject.frameworkApproval?.step === "draft" || !storyProject.frameworks.length && storyProject.revisions.length > 0) && (ruleTask || checkDramaTopics || /故事|剧本|短剧/.test(taskIntent)) && /写|创作|生成|成稿/.test(taskIntent) && /(?:只|仅)(?:交|要|输出)[^。；\n]*(?:正文|故事|文字)/.test(taskIntent) && !/(?:只|仅)(?:审|评|分析)/.test(taskIntent);
     const storyTextEvents = new Map<string, { blockId: string; content: string }>();
     const publish = send;
     send = event => {
@@ -190,11 +191,12 @@ export async function run(
     const cgAnimation = storyProject.brief.kind === "cgAnimation";
     const musicFilm = !cgAnimation && !commercialProject && !shortDrama && storyProject.brief.kind !== "shortDramaCommerce" && (/\bmv\b|musicfilm|音乐视频|音乐短片|音乐电影/i.test(taskIntent)
       || !/\/skill:story\b/.test(taskIntent) && (storyProject.revisions.find(item => item.id === storyProject.approvedId)?.brief.kind ?? storyProject.brief.kind) === "musicFilm");
-    const storyPipelineActive = musicFilm || cgAnimation || commercialProject || shortDrama || storyProject.brief.kind === "shortDramaCommerce" || /故事|剧本|剧情|短剧|爽剧|悬疑剧|剧集|story/i.test(taskIntent);
+    const storyPipelineActive = musicFilm || cgAnimation || commercialProject || checkDramaTopics || /故事|剧本|剧情|短剧|爽剧|悬疑剧|剧集|story/i.test(taskIntent);
     const resolveReviewKind = (project: typeof storyProject) => (musicFilm || project.brief.kind === "musicFilm") ? "musicFilm" : isShortDrama(project.brief) ? "shortDrama" : project.brief.kind;
+    const loadWritingInstructions = (toolSignal?: AbortSignal) => loadStoryWritingContext(cwd, tools, storyTask, toolSignal, musicFilm);
     // ACT: MV 入口与简短续作也保留编剧与红队审稿能力；是否写剧情由已选方向决定，不强制纯演唱创作故事。
-    if (storyPipelineActive) tools.push(createStoryWriter(providerId, modelId, toolSignal => loadStoryWritingContext(cwd, tools, taskIntent, toolSignal, musicFilm), musicFilm, () => readStoryProject(cwd)));
-    const redTeamReviewer = storyPipelineActive ? createStoryRedTeamReviewer(providerId, modelId, toolSignal => loadStoryWritingContext(cwd, tools, taskIntent, toolSignal, musicFilm), () => readStoryProject(cwd), resolveReviewKind, storyTask) : undefined;
+    if (storyPipelineActive) tools.push(createStoryWriter(providerId, modelId, loadWritingInstructions, musicFilm, () => readStoryProject(cwd)));
+    const redTeamReviewer = storyPipelineActive ? createStoryRedTeamReviewer(providerId, modelId, loadWritingInstructions, () => readStoryProject(cwd), resolveReviewKind, storyTask) : undefined;
     if (redTeamReviewer) tools.push(redTeamReviewer.tool);
     if (prepareTools) tools = prepareTools(tools);
     const createdDraftIds = new Set<string>();
@@ -214,9 +216,14 @@ export async function run(
         ...tool,
         async execute(id, params, ...rest) {
           const revisionId = (params as { revisionId?: string } | undefined)?.revisionId;
+          const review = revisionId ? redTeamReviewer.reviewOf(revisionId) : undefined;
+          const topicIssue = review?.issues.find(issue => issue.restrictedTopic);
+          if (topicIssue) {
+            const details = { approved: false, revisionId, needsRedTeamReview: true, issue: topicIssue, message: `审稿发现「${topicIssue.restrictedTopic}」。请按引句修改对应材料，保存新版本并复审。` };
+            return { content: [{ type: "text", text: JSON.stringify(details) }], details };
+          }
           // ACT: 仅对本轮新写的完整剧本候选启用红队门控；旧稿、用户导入稿、局部patch及模型异常/耗尽均放行，防止阻塞。
           if (revisionId && createdDraftIds.has(revisionId) && !redTeamReviewer.exhausted()) {
-            const review = redTeamReviewer.reviewOf(revisionId);
             if (!review) {
               const details = { approved: false, revisionId, needsRedTeamReview: true, message: "本版新剧本尚未经过独立红队审稿；请先调用 reviewStoryDraft 核查开场拦截力、去AI味、超级记忆锤与载体红队清单，再调用 requestStoryApproval。" };
               return { content: [{ type: "text", text: JSON.stringify(details) }], details };
@@ -231,7 +238,7 @@ export async function run(
       };
       return tool;
     });
-    const planning = enforceStoryDelivery ? createStoryPlanning(storyTask, providerId, modelId, toolSignal => loadStoryWritingContext(cwd, tools, taskIntent, toolSignal, musicFilm)) : undefined;
+    const planning = enforceStoryDelivery ? createStoryPlanning(storyTask, providerId, modelId, loadWritingInstructions) : undefined;
     const storyReviews = new Map<string, Awaited<ReturnType<typeof reviewStoryText>>>();
     const storyReviewClaims = new Map<string, string>();
     const storyLengths = new Map<string, { countMode?: string; minCharacters?: number; maxCharacters?: number }>();
@@ -267,9 +274,9 @@ export async function run(
             try {
               // ACT: 审读不继承作者的深度思考配置，避免长推理耗尽时限。
               const reviewer = await createAgentModel(providerId, modelId, "off");
-              const instructions = await loadStoryWritingContext(cwd, tools, taskIntent, signal, musicFilm);
+              const instructions = await loadWritingInstructions(signal);
               const reviewKind = musicFilm ? "musicFilm" : shortDrama ? "shortDrama" : storyProject.brief.kind;
-              semanticReview = await reviewStoryText(reviewer.runtime, reviewer.runtime.getModel(providerId, modelId)!, planning ? storyTask : prompt, prepared.text, ruleClaims, signal!, instructions, reviewKind);
+              semanticReview = await reviewStoryText(reviewer.runtime, reviewer.runtime.getModel(providerId, modelId)!, planning ? storyTask : prompt, prepared.text, ruleClaims, signal!, instructions, reviewKind, checkDramaTopics ? {} : undefined);
             } catch (error) {
               if (signal?.aborted) throw error;
               semanticReview = { verdict: "unverified", issues: [], message: "独立审读请求失败或超过三分钟，不能宣称通过" };

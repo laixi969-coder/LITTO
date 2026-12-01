@@ -140,7 +140,13 @@
               <article v-for="(rule, index) in review.logic?.rules" :key="index"><strong>{{ rule.rule }} · {{ rule.subjects.join('、') }}</strong><div v-for="(test, testIndex) in rule.tests" :key="testIndex"><p>{{ ruleTestLabels[test.kind] }} · {{ test.subject }} · {{ verdictLabels[test.verdict] }}</p><p v-if="test.changedCondition">改变条件：{{ test.changedCondition }}</p><blockquote>{{ test.probeQuote }} → {{ test.outcomeQuote }}</blockquote><p>预期：{{ test.expected }}；观察：{{ test.observed }}</p><p>依据：{{ test.basis }}</p></div></article>
               <p v-for="issue in [...logicReports[review.id]?.issues ?? [], ...logicReports[review.id]?.invalidEvidence ?? []]" :key="issue" class="errorMessage">{{ issue }}</p>
             </details>
-            <article v-for="issue in review.issues" :key="issue.id"><strong>{{ issueLabels[issue.category] }} · {{ issue.sceneId }}</strong><blockquote>{{ issue.quote }}</blockquote><p>{{ issue.problem }}</p><p>依据：{{ issue.basis }}</p><p>最小改法：{{ issue.suggestion }}</p><p v-if="review.decisions[issue.id]">保留理由：{{ review.decisions[issue.id]!.reason }}</p><template v-else><label>如有意保留，请写理由<input v-model="issueReasons[issue.id]" /></label><el-button :disabled="!issueReasons[issue.id]?.trim()" @click="run(() => apply({ type: 'decideIssue', reviewId: review.id, issueId: issue.id, reason: issueReasons[issue.id]! }))">记录保留决定</el-button></template></article>
+            <article v-for="issue in review.issues" :key="issue.id">
+              <strong>{{ issue.restrictedTopic ? `受限题材 · ${issue.restrictedTopic}` : issueLabels[issue.category] }} · {{ issue.sceneId }}</strong>
+              <blockquote>{{ issue.quote }}</blockquote><p>{{ issue.problem }}</p><p>依据：{{ issue.basis }}</p><p>最小改法：{{ issue.suggestion }}</p>
+              <p v-if="issue.restrictedTopic">请修改后采用新版本。</p>
+              <p v-else-if="review.decisions[issue.id]">保留理由：{{ review.decisions[issue.id]!.reason }}</p>
+              <template v-else><label>如有意保留，请写理由<input v-model="issueReasons[issue.id]" /></label><el-button :disabled="!issueReasons[issue.id]?.trim()" @click="run(() => apply({ type: 'decideIssue', reviewId: review.id, issueId: issue.id, reason: issueReasons[issue.id]! }))">记录保留决定</el-button></template>
+            </article>
           </article>
         </template>
       </fieldset>
@@ -364,7 +370,7 @@ async function generate(type: "framework" | "directions" | "draft" | "review" | 
     framework: `只构思一份可审阅故事框架，不写完整正文。value 包含 title、format、content；content 依次交代一句话故事、人物与锁定事实、${isShortDrama(project.value.brief) ? "全剧主线与分集走向" : "主要段落或三幕"}、伏笔与揭示、结尾。沿用用户指定形式与已选方向，未指定篇幅不自定长剧。`,
     directions: "生成 2–3 个真正不同的方向。资料未读部分明确标未知，信息不足时给假设，不要求用户填写专业参数。",
     draft: `按照已选择的方向写完整可视听剧本和简洁大纲，按目标时长控制台词与场次；parentId=${id || "未指定"}。`,
-    review: `审阅版本 ${id}，记录实际阅读的场次与重要问题。检查是否符合用户要求，以及关键人物行动、因果和结尾是否可理解；区分明确矛盾、理解风险与审美建议。问题引用对应场次的正文原句；无需问题时 issues 留空，quality 和 logic 可省略。`,
+    review: `审阅版本 ${id}，记录实际阅读的场次与重要问题。检查人物行动、因果、结尾和项目要求。逐项引用原句。适用短剧与漫剧选题规则时，命中受限题材的项填 restrictedTopic。正文问题用对应 sceneId，剧名或简介问题用“剧名”或“剧情简介与大纲”定位。其余问题区分明确矛盾、理解风险与审美建议。无需问题时 issues 留空，quality 和 logic 可省略。`,
     rewrite: `只改版本 ${id} 的场次 ${rewriteSceneId.value}，意图：${rewriteIntent.value}。before 必须是原文全文，after 保留同一个 sceneId。更新该场的 speech/knowledge/change 等，不修改其他场次。`,
   };
   await modelAction(type, instructions[type], undefined, action => {

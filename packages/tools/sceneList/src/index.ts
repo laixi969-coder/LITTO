@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ToolDefinition, ToolFiles, ToolPlugin } from "@toonflow/tools-scaffold/runtime";
 import { breakdownSchema, sceneListSchema, validateBreakdown, validateSceneList, type SceneList } from "./schema";
-import { storyDraftSchema, storySceneSchema, storyActionSchema, storyDecisionSchema, storyProjectSchema, storyStale, newStoryProject, isShortDrama, applyStoryTextEdits, storyTextEditsSchema } from "./storyProject";
+import { storyDraftSchema, storySceneSchema, storyActionSchema, storyDecisionSchema, storyProjectSchema, storyStale, newStoryProject, isShortDrama, shortDramaTopicGuide, usesShortDramaTopics, applyStoryTextEdits, storyTextEditsSchema } from "./storyProject";
 import { visualDirectors, visualFrames, resolveVisualBoard } from "./visualReference";
 import { inspectStoryLogic, storyLogicSchema } from "./storyLogic";
 
@@ -182,11 +182,11 @@ const plugin: ToolPlugin = {
       },
     ];
     if (story) tools.push({
-      name: "readStoryProject", label: "读取故事工作台", description: "恢复创作简报、资料理解、方向、故事版本、已采用版本的事实/线索、审稿与预演、真实发布反馈。继续创作前先读。", parameters: z.toJSONSchema(z.object({})),
+      name: "readStoryProject", label: "读取故事工作台", description: "恢复创作简报、适用的短剧与漫剧选题规则、资料理解、方向、故事版本、已采用版本的事实/线索、审稿与预演、真实发布反馈。继续创作前先读。", parameters: z.toJSONSchema(z.object({})),
       async execute() {
         const project = storyProjectSchema.extend({ productionContext: z.unknown().optional() }).parse(await story.read());
         readRevisionId = project.approvedId;
-        return json({ ...project, visualReferences: resolveVisualBoard(project.visualBoard) });
+        return json({ ...project, ...(usesShortDramaTopics(project) ? { topicGuide: shortDramaTopicGuide } : {}), visualReferences: resolveVisualBoard(project.visualBoard) });
       },
     }, {
       name: "saveStoryDraft", label: "保存剧本候选", executionMode: "sequential",

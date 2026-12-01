@@ -3,7 +3,7 @@ import { existsSync, mkdir, readFile, realpath, stat } from "@toonflow/file";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { loadSkills, parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import type { SkillContext, SkillLocation, SkillScope } from "@toonflow/tools-scaffold/runtime";
-import { advertisingBriefContext, isAdvertisingKind, isShortDrama, type StoryProject } from "@toonflow/tool-scene-list/storyProject";
+import { advertisingBriefContext, isAdvertisingKind, isShortDrama, shortDramaTopicGuide, usesShortDramaTopics, type StoryProject } from "@toonflow/tool-scene-list/storyProject";
 import conf from "@/utils/conf";
 import { authEnabled, currentTenant } from "@/utils/tenant";
 import { isWithin, lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
@@ -52,9 +52,13 @@ export async function readViralCore(context: SkillContext, signal?: AbortSignal)
   }
 }
 
-export async function readStoryInstructions(cwd: string, signal?: AbortSignal) {
-  const context = createSkillContext(cwd);
-  const project = await readStoryProject(cwd);
+export async function readStoryInstructions(cwd: string, signal?: AbortSignal, task = "", project?: StoryProject) {
+  project ??= await readStoryProject(cwd);
+  const method = await readStoryMethod(createSkillContext(cwd), project, signal);
+  return usesShortDramaTopics(project, task) ? `${shortDramaTopicGuide}\n\n${method}` : method;
+}
+
+export async function readStoryMethod(context: SkillContext, project: StoryProject, signal?: AbortSignal) {
   if (isAdvertisingKind(project.brief.kind)) return readAdvertisingInstructions(context, project, signal);
   if (project.brief.kind === "shortDramaCommerce") {
     const paths = ["references/shortDramaCommerce.md", "references/methods/shortDramaStory.md", ...(project.brief.productImages?.length ? ["references/methods/productReference.md"] : [])];

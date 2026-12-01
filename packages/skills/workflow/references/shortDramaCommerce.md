@@ -1,6 +1,6 @@
 # 短剧带货
 
-本文件与[带货剧情方法](methods/shortDramaStory.md)用于 `brief.kind=shortDramaCommerce` 的项目。商品出现的时机、用途与剧情兑现按本板块处理。
+本文件与[带货剧情方法](methods/shortDramaStory.md)用于 `brief.kind=shortDramaCommerce` 的项目。选题、脚本和封面沿用[短剧与漫剧的项目选题规则](../../story/shortDrama.md#项目选题规则)。让商品的实际用途推动剧情，避开用价格排场压人或用暧昧动作吸引点击的设计。
 
 ## 作品目标
 

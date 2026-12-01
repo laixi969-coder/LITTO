@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { isAdvertisingKind, isShortDrama, musicFilmWritingGuide } from "@toonflow/tool-scene-list/storyProject";
-import { createSkillContext, loadAgentSkills, readAdvertisingInstructions, readStoryInstructions, readViralCore } from "@/agent/skills";
+import { isAdvertisingKind, isShortDrama, musicFilmWritingGuide, shortDramaTopicGuide, usesShortDramaTopics } from "@toonflow/tool-scene-list/storyProject";
+import { createSkillContext, loadAgentSkills, readAdvertisingInstructions, readStoryInstructions, readStoryMethod, readViralCore } from "@/agent/skills";
 import { readStoryProject } from "@/utils/story";
 import { cloud } from "@/lib/cloud";
 import { currentTenant } from "@/utils/tenant";
@@ -25,8 +25,8 @@ export async function loadStoryWritingContext(cwd: string, tools: SkillTools, ta
   const project = await readStoryProject(cwd);
   const skillName = project.brief.kind === "shortDramaCommerce" ? "workflow" : isAdvertisingKind(project.brief.kind) ? "adfilm" : "story";
   const skill = loadAgentSkills(cwd).skills.find(item => item.name === skillName);
-  if (!skill || skill.disableModelInvocation && !explicitlyNamesSkill(task, skill.name)) return "";
-  const method = await readStoryInstructions(cwd, signal);
+  if (!skill || skill.disableModelInvocation && !explicitlyNamesSkill(task.split("\n", 1)[0] ?? "", skill.name)) return "";
+  const method = await readStoryInstructions(cwd, signal, task, project);
   return [method, musicFilm ? musicFilmWritingGuide : "", "写可拍的场次时，交代已有光源让观众看清什么，以及人物何时察觉、确认并行动；无人物段落跟随产品或环境变化，歌舞沿原曲乐句。纯文字阶段保留剧本文体，具体灯位与表演节拍留给分镜。"].filter(Boolean).join("\n\n");
 }
 
@@ -64,12 +64,13 @@ export async function loadModelSkillContext(cwd: string, tools: SkillTools, task
 export async function loadProductionSkillContext(cwd: string, tools: SkillTools, task: string) {
   const available = loadAgentSkills(cwd).skills;
   const explicitNames = available.filter(skill => explicitlyNamesSkill(task, skill.name)).map(skill => skill.name);
-  if (!explicitNames.length && !tools.some(tool => ["readStoryProject", "updateStoryProject", "readSceneList", "saveSceneList", "saveBreakdown", "productionSpec", "generateImage", "generateVideo", "generateAudio", "generateShots", "nodeTools", "getCanvas"].includes(tool.name))) return "";
   const project = await readStoryProject(cwd);
+  const topicGuide = usesShortDramaTopics(project, task) ? shortDramaTopicGuide : "";
+  if (!explicitNames.length && !tools.some(tool => ["readStoryProject", "updateStoryProject", "readSceneList", "saveSceneList", "saveBreakdown", "productionSpec", "generateImage", "generateVideo", "generateAudio", "generateShots", "nodeTools", "getCanvas"].includes(tool.name))) return topicGuide;
   const shortDrama = isShortDrama(project.brief);
   const commercialProject = isAdvertisingKind(project.brief.kind);
   const advertising = commercialProject || /adfilm|brandFilm|商业广告|广告|品牌片|产品片|带货|\bugc\b|探店|餐厅推广/i.test(task);
-  const story = /剧情|剧本|故事|短剧|中剧|电影|story/i.test(task) || shortDrama && /集|大纲|框架|续写|改写|继续|接着/.test(task);
+  const story = /剧情|剧本|故事|短剧|漫剧|中剧|电影|story/i.test(task) || !!topicGuide && /集|大纲|框架|写|创作|继续|接着/.test(task);
   const videoSound = /配音|旁白|画外音|配乐|背景音乐|分轨|\bbgm\b|seed\s*audio\s*1\.5|voice[ -]?over|dubbing|background music/i.test(task);
   const music = /\bmv\b|musicFilm|音乐视频|音乐短片|音乐电影/i.test(task) || !advertising && !story && /歌曲|演唱|唱跳/.test(task);
   const topics = [
@@ -103,9 +104,9 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   const savedKind = project.version > 0 ? project.brief.kind : sequenceKinds.size === 1 ? [...sequenceKinds][0] : project.brief.kind;
   const cgAnimation = savedKind === "cgAnimation";
   // ACT: 先读取已保存的制作上下文再判断入口，避免“再快一点”等续作指令在专项路由前被漏掉。
-  if (!explicitNames.length && !videoSound && !music && !advertising && !story && !shortDrama && !cgAnimation && !selectedTopics.length && !specialties.length && !/视频|短片|漫剧|影调|改光|分镜|场景|生成|制作|继续|接着|这部作品|旅拍|婚礼|旅行|vlog|小清新|自然光|清透色彩|中式园林|月洞门|游廊|东方奇境|巨物花木|云上天宫|东方梦境|提示词|videoPromptDirector/i.test(topicText)) return "";
+  if (!explicitNames.length && !videoSound && !music && !advertising && !story && !shortDrama && !cgAnimation && !selectedTopics.length && !specialties.length && !/视频|短片|漫剧|影调|改光|分镜|场景|生成|制作|继续|接着|这部作品|旅拍|婚礼|旅行|vlog|小清新|自然光|清透色彩|中式园林|月洞门|游廊|东方奇境|巨物花木|云上天宫|东方梦境|提示词|videoPromptDirector/i.test(topicText)) return topicGuide;
   if (!canReadSkills(tools)) {
-    return "## 制作技能状态\n本轮技能正文读取未开启，未自动加载制作技能；不能声称已使用。";
+    return [topicGuide, "## 制作技能状态\n本轮技能正文读取未开启，未自动加载制作技能；不能声称已使用。"].filter(Boolean).join("\n\n");
   }
   const shortDramaCommerce = savedKind === "shortDramaCommerce";
   // ACT: MV 内讨论剧情或说“不要故事”仍是 MV；明确指定 story 技能才切回故事入口。
@@ -162,7 +163,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   const videoModel = names.includes("workflow") || names.includes("gavenScriptToVideo") ? await selectedVideoSkillModel() : undefined;
   if (names.includes("gavenScriptToVideo") && videoModel?.seedance && !names.includes("workflow")) names.push("workflow");
   const context = createSkillContext(cwd);
-  const documents: string[] = [];
+  const documents: string[] = topicGuide ? [topicGuide] : [];
   const warnings: string[] = [];
   // ACT: 镜头语言是制作基础；其他专项按任务、简报和待制作镜头预读，避免全量知识挤占上下文。
   const referencePaths: Record<string, string[]> = {
@@ -199,7 +200,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
       continue;
     }
     if (name === "story") {
-      if (!commercialProject) documents.push(await readStoryInstructions(cwd));
+      if (!commercialProject) documents.push(await readStoryMethod(context, project));
       continue;
     }
     const paths: (string | undefined)[] = [];
@@ -207,7 +208,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
       documents.push(await readAdvertisingInstructions(context, project));
       paths.push(...referencePaths.adfilm.filter(path => path !== "references/creativeTranslation.md"));
     } else if (names.includes(name) && name === "workflow" && shortDramaCommerce && storyOnly) {
-      documents.push(await readStoryInstructions(cwd));
+      documents.push(await readStoryMethod(context, project));
     } else if (names.includes(name)) {
       paths.push(undefined, ...(referencePaths[name] ?? []));
       if (name === "workflow" && shortDramaCommerce) {
