@@ -1,6 +1,6 @@
 FROM oven/bun:1.3.14
 
-# LITTO-DEPLOY-ADAPT v4 —— 本行为适配版本标记，deploy.sh 据此判断是否需要覆盖上游 Dockerfile。
+# LITTO-DEPLOY-ADAPT v6 —— 本行为适配版本标记，deploy.sh 据此判断是否需要覆盖上游 Dockerfile。
 # 改动本文件时必须同步递增版本号，否则已有部署不会更新。
 # 本版本包含的适配（按 Dockerfile 顺序）：
 #   v1: apt 源切腾讯云镜像
@@ -10,6 +10,7 @@ FROM oven/bun:1.3.14
 #   v4: 构建后统一放开读权限（仓库里存在大量 600 权限源文件，容器以非 root 用户 bun 运行会 EACCES）
 #   v5: 同上，但改为「COPY 之后 + 构建之后」两次放开（v4 只覆盖 build/cloud，
 #       漏了 /app/package.json 等根目录文件；COPY 后此时还没有 node_modules，这一步很便宜）
+#   v6: 与独立服务镜像保持相同的监听地址和可写备份目录。
 
 WORKDIR /app
 
@@ -53,8 +54,8 @@ RUN cd cloud && bun install --production
 ENV NODE_ENV=production
 
 RUN bun run build:server \
-    && mkdir -p data/workspaces/myProject \
-    && chown -R bun:bun data
+    && mkdir -p data/workspaces/myProject dataBackups \
+    && chown -R bun:bun data dataBackups
 
 # ACT(部署适配)【v4】: 上游仓库里存在大量 600 权限的源文件。用 git archive 打包会被规范成 644，
 # 用 tar 打包工作区则保留原样，构建脚本里的 `cp` 也会把 600 继承到 build/ 下。
@@ -63,6 +64,7 @@ RUN bun run build:server \
 # 统一放开只读位（a+rX 的 X 只给目录和原本可执行的文件加执行位）。
 RUN chmod -R a+rX /app/build /app/cloud
 
+ENV MILIMILI_HOST=0.0.0.0
 ENV TOONFLOW_DATA_DIR=/app/data
 
 USER bun

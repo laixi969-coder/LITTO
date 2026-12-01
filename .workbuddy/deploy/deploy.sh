@@ -154,7 +154,7 @@ cp -f "$SRC_DIR/linkWorkspaces.ts" "$REPO/deployAdapt/linkWorkspaces.ts"
 
 # (2) Dockerfile：上游存在多处大陆环境/安全适配问题，用带版本标记的版本整体覆盖。
 #     标记缺失或版本不符即覆盖；上游若自行修复，把 DEL_ADAPT_VER 改成其版本即可停止覆盖。
-DEL_ADAPT_VER='LITTO-DEPLOY-ADAPT v5'
+DEL_ADAPT_VER='LITTO-DEPLOY-ADAPT v6'
 if ! grep -q "$DEL_ADAPT_VER" "$REPO/Dockerfile"; then
   cp -f "$SRC_DIR/Dockerfile.patched" "$REPO/Dockerfile"
   log "Dockerfile 已覆盖为适配版（${DEL_ADAPT_VER}）"

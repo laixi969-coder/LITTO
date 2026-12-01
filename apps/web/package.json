@@ -61,6 +61,7 @@
     "vue-router": "^5.3.1",
     "vue-stream-markdown": "1.1.0",
     "x-sender": "^1.4.6",
+    "zod": "^4.6.2",
     "@toonflow/i18n": "*"
   },
   "devDependencies": {
