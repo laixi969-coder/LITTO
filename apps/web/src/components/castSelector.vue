@@ -23,7 +23,7 @@ import { readStory, updateStory } from "@/lib/storyClient";
 
 const props = defineProps<{ disabled?: boolean; projectId?: string; directory?: string }>();
 const selections = defineModel<CharacterSelection[]>({ default: () => [] });
-const emit = defineEmits<{ busy: [value: boolean] }>();
+const emit = defineEmits<{ busy: [value: boolean]; applied: [] }>();
 const open = ref(false);
 const selectedActorId = ref("");
 const busy = ref(false);
@@ -56,11 +56,12 @@ async function finish() {
       const cast = new Map(story.brief.cast?.map(actor => [actor.libraryId, actor]));
       if (new Set([...cast.keys(), ...selections.value.map(actor => actor.libraryId)]).size > 20) throw new Error("项目选角表最多可指定 20 位演员");
       for (const actor of await importCharacters(projectId, selections.value)) cast.set(actor.libraryId, actor);
-      await updateStory(directory, story.version, { type: "brief", value: { ...story.brief, cast: [...cast.values()] } });
+      const project = await updateStory(directory, story.version, { type: "brief", value: { ...story.brief, cast: [...cast.values()] } });
       selections.value = [];
       ElMessage.success("演员已加入项目选角表");
       window.dispatchEvent(new Event("milimiliProductionUpdated"));
-      window.dispatchEvent(new Event("milimiliProjectCastUpdated"));
+      window.dispatchEvent(new CustomEvent("milimiliProjectCastUpdated", { detail: { directory, previousVersion: story.version, project } }));
+      emit("applied");
     } catch (cause) {
       saveError.value = cause instanceof Error ? cause.message : "项目选角表保存失败，请重试";
       return;

@@ -53,8 +53,8 @@
       <el-button @click="voiceVisible = true">配音与口型</el-button>
     </div>
     <autoFilmPanel v-if="workspaceStore.project" :key="`autoFilm${workspaceStore.project.directory}`" v-model="autoFilmVisible" :directory="workspaceStore.project.directory" :handoffSession="autoFilmSession" />
-    <storyPanel v-if="workspaceStore.project" :key="`story${workspaceStore.project.directory}`" ref="storyPanelRef" v-model="storyVisible" :directory="workspaceStore.project.directory" @settings="settingsVisible = true" @produce="prepareStoryProduction" />
-    <voicePanel v-if="workspaceStore.project" :key="`voice${workspaceStore.project.directory}`" ref="voicePanelRef" v-model="voiceVisible" :directory="workspaceStore.project.directory" @settings="settingsVisible = true" />
+    <storyPanel v-if="workspaceStore.project" :key="`story${workspaceStore.project.directory}`" ref="storyPanelRef" v-model="storyVisible" :directory="workspaceStore.project.directory" :projectId="workspaceStore.project.projectId" @settings="settingsVisible = true" @produce="prepareStoryProduction" />
+    <voicePanel v-if="workspaceStore.project" :key="`voice${workspaceStore.project.directory}`" ref="voicePanelRef" v-model="voiceVisible" :directory="workspaceStore.project.directory" :projectId="workspaceStore.project.projectId" @settings="settingsVisible = true" />
     <productionPanel v-if="workspaceStore.project" :key="workspaceStore.project.directory" ref="productionPanelRef" v-model="productionVisible" :projectId="workspaceStore.project.projectId" :directory="workspaceStore.project.directory" @generateCharacter="prepareCharacterGeneration" />
   </main>
 </template>

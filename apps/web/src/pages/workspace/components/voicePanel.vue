@@ -12,7 +12,10 @@
       </div>
       <p class="hint">每个角色绑定固定音色，逐句填写情绪与表演。对口型仅选择明确支持此能力的专用模型；音轨匹配不代表逐字口型准确，也请检查静音时人物是否仍在说话。已有候选保留复用，旁白无需对口型。</p>
       <fieldset :disabled="busy || !loaded">
-        <h3>角色与音色</h3>
+        <div class="toolbar">
+          <h3>角色与音色</h3>
+          <castSelector v-if="projectId" :directory="directory" :projectId="projectId" :disabled="!loaded || busy" @applied="run(openPanel)" />
+        </div>
         <div v-for="role in project.roles" :key="role.id" class="roleRow">
           <label v-if="characters.length">角色资产<select :value="role.assetId ?? ''" @change="selectRoleAsset(role, ($event.target as HTMLSelectElement).value)"><option value="">按唯一角色名称关联</option><option v-for="character in characters" :key="character.id" :value="character.id">{{ character.name }}</option></select></label>
           <label>角色名称<input v-model="role.name" maxlength="100" /></label>
@@ -104,12 +107,12 @@ import { useNodeAi, invalidateNodeModels, type NodeMediaModel, type NodeVideoReq
 import { createBrowserFfmpeg } from "@toonflow/ffmpeg/browser";
 import { speechInstructions, speechSourceKey, speechInspectionMessage, voiceProjectSchema, type VoiceProject, type VoiceLine, type VoiceRole } from "@toonflow/tool-media-generation/voiceProject";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
-import { useWorkspaceStore } from "@/stores/workspace";
 import attachmentPreview from "@/components/agent/attachmentPreview.vue";
+import castSelector from "@/components/castSelector.vue";
 import { readStory } from "@/lib/storyClient";
 import { storyStale, type StoryRevision } from "@toonflow/tool-scene-list/storyProject";
 
-const props = defineProps<{ directory: string }>();
+const props = defineProps<{ directory: string; projectId?: string }>();
 const visible = defineModel<boolean>({ default: false });
 const emit = defineEmits<{ settings: [] }>();
 // 组件以工作区路径为 key；所有跨 await 操作固定到打开时的目录。
@@ -118,7 +121,6 @@ const files = useWorkspaceFiles(directory);
 const ai = useNodeAi();
 const project = ref<VoiceProject>({ littoVoice: 1, roles: [], lines: [], lipSyncProviderId: "", lipSyncModelId: "", mixes: [] });
 const models = ref<NodeMediaModel[]>([]);
-const workspaceStore = useWorkspaceStore();
 const shots = ref<{ id: string; title: string; creativeBrief?: { dialogue: { lines: { text: string }[] } } }[]>([]);
 const characters = ref<{ id: string; name: string }[]>([]);
 const storyRevision = ref<StoryRevision>();
@@ -212,7 +214,7 @@ async function refreshModels() {
   const available = await ai.getMediaModels(lifetime.signal, true);
   models.value = available.filter(model => model.type === "audio" && (!model.audioTask || model.audioTask === "speech") || model.type === "video" && syncMode(model) && model.lipSync === true);
 }
-async function load() {
+async function loadVoiceProject() {
   try {
     const content = await files.readText("voiceProject.json");
     const result = voiceProjectSchema.safeParse(JSON.parse(content));
@@ -221,10 +223,14 @@ async function load() {
   } catch (cause) {
     if (!axios.isAxiosError(cause) || cause.response?.status !== 404) throw cause;
   }
-  savedSnapshot.value = JSON.stringify(project.value); loaded.value = true;
   await refreshModels();
+  savedSnapshot.value = JSON.stringify(project.value); loaded.value = true;
+}
+
+async function openPanel() {
+  if (!loaded.value) await loadVoiceProject();
   await refreshStory();
-  const projectId = workspaceStore.project?.projectId;
+  const projectId = props.projectId;
   if (projectId) {
     const base = `/cloud/projects/${encodeURIComponent(projectId)}`;
     const [shotList, assetList] = await Promise.all([axios.get(`${base}/shots`, { signal: lifetime.signal }), axios.get(`${base}/assets`, { signal: lifetime.signal })]);
@@ -435,7 +441,7 @@ async function stop() {
 }
 async function flushSave() { if (busy.value) throw new Error("配音正在处理，请完成或停止后离开"); await save(); }
 async function closePanel(done: () => void) { try { await flushSave(); done(); } catch (cause) { error.value = cause instanceof Error ? cause.message : "保存失败"; } }
-watch(visible, value => { if (value) void run(loaded.value ? refreshStory : load); });
+watch(visible, value => { if (value) void run(openPanel); });
 onScopeDispose(() => { lifetime.abort(); operation.value?.abort(); });
 defineExpose({ flushSave });
 </script>

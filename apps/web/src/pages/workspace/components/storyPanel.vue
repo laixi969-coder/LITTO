@@ -3,6 +3,7 @@
     <div class="storyPanel" :aria-busy="busy || childBusy">
       <p v-if="error" class="errorMessage" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
       <div class="toolbar">
+        <castSelector v-if="projectId" :directory="directory" :projectId="projectId" :disabled="!loaded || busy || childBusy" />
         <el-button :disabled="busy || childBusy" @click="run(() => refresh(false))">重新载入（放弃未保存编辑）</el-button>
         <label v-if="canManageModels()">创作模型<select v-model="modelKey" :disabled="busy || childBusy"><option value="">选择已配置模型</option><option v-for="model in models" :key="JSON.stringify([model.providerId, model.modelId])" :value="JSON.stringify([model.providerId, model.modelId])">{{ model.providerLabel }} · {{ model.label }}</option></select></label>
         <span v-else>平台默认模型：{{ selectedModel?.label ?? "等待管理员设置" }}</span>
@@ -13,6 +14,7 @@
       <fieldset :disabled="busy || !loaded">
         <template v-if="section === 'sources'">
           <h3>作品目标</h3>
+          <p v-if="brief.cast?.length">项目选角 · {{ brief.cast.map(actor => `${actor.actorName} 饰 ${actor.roleName}`).join("、") }}</p>
           <div class="fields">
             <label>作品类型<select v-model="brief.kind"><option v-for="item in kinds" :key="item.value" :value="item.value">{{ item.label }}</option></select></label>
             <label>{{ brief.kind === 'serial' ? '单集目标时长（秒）' : '目标时长（秒）' }}<input v-model.number="brief.duration" type="number" min="1" max="3600" /></label>
@@ -167,12 +169,13 @@ import { useRouter } from "vue-router";
 import { readStoryInstructions, readStoryProductionContext, readStory, updateStory } from "@/lib/storyClient";
 import { createSourceAttachments } from "@/components/agent/sourceAttachments";
 import attachmentPreview from "@/components/agent/attachmentPreview.vue";
+import castSelector from "@/components/castSelector.vue";
 import storyPreview from "./storyPreview.vue";
 import storyFeedback from "./storyFeedback.vue";
 import { isShortDrama, storyFrameworkBasis, storyFrameworkReady, usesStoryFramework, storyExpansionLabels } from "@toonflow/tool-scene-list/storyProject";
 import visualReferenceBoard from "./visualReferenceBoard.vue";
 
-const props = defineProps<{ directory: string }>();
+const props = defineProps<{ directory: string; projectId?: string }>();
 const router = useRouter();
 const visible = defineModel<boolean>({ default: false });
 const emit = defineEmits<{ settings: []; produce: [revisionId: string, model: string] }>();
@@ -401,8 +404,15 @@ async function learnFromFeedback() {
 }
 async function flushSave() { if (busy.value || childBusy.value) throw new Error("故事工作台正在处理，请完成或停止后离开"); if (loaded.value) await flushEdits(); }
 async function closePanel(done: () => void) { try { await flushSave(); done(); } catch (cause) { error.value = cause instanceof Error ? cause.message : "保存失败"; } }
+function syncProjectCast(event: Event) {
+  const update = (event as CustomEvent<{ directory: string; previousVersion: number; project: StoryProject }>).detail;
+  if (!loaded.value || update?.directory !== directory || update.previousVersion !== project.value.version) return;
+  project.value = update.project;
+  brief.value.cast = update.project.brief.cast?.map(actor => ({ ...actor }));
+}
+window.addEventListener("milimiliProjectCastUpdated", syncProjectCast);
 watch(visible, value => { if (value && !loaded.value) void run(refresh); });
-onScopeDispose(() => controller?.abort());
+onScopeDispose(() => { controller?.abort(); window.removeEventListener("milimiliProjectCastUpdated", syncProjectCast); });
 defineExpose({ flushSave });
 </script>
 
