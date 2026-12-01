@@ -25,7 +25,7 @@
       <header class="pageHeader">
         <span>创作工作台</span>
         <div class="accountBar">
-          <el-button plain :icon="IconPlugConnected" @click="openSettings('mcp')">连接 Coding Agent</el-button>
+          <el-button plain :icon="IconPlugConnected" @click="openSettings('mcp')">连接 AI 助手</el-button>
           <template v-if="accounts && !shared">
             <usageSummary />
             <el-text class="accountEmail" :title="me?.user.email">{{ me?.user.email }}</el-text>

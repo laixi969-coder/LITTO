@@ -19,7 +19,7 @@
 
 媒体接口包含图片、视频和音频的扩展类型，实际能力由各提供方实现。在“设置 → 默认模型”中选择各用途实际使用的平台与模型。技能既可以全局安装，也可以放在当前工作区的 `skill/` 目录，同名时优先使用工作区版本。
 
-需要从外部 Coding 工具操作 Toonflow 时，在“设置 → MCP”开启服务并复制客户端配置，支持 HTTP 与 stdio 连接。画布和节点等界面操作需要保持 Toonflow 窗口或网页打开，详见 [MCP 接入说明](../packages/mcp/README.md)。
+需要从外部 Coding 工具操作 MILI MILI 时，打开“设置 → 连接 AI 助手”，按页面提示连接。服务支持 HTTP 与 stdio。操作画布和节点时，请保持对应窗口或网页打开。详见 [MCP 接入说明](../packages/mcp/README.md)。
 
 <details>
 <summary><strong>通过网页唤起桌面安装插件</strong></summary>

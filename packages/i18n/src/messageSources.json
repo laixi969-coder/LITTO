@@ -84,7 +84,8 @@
     "apps/web/src/pages/workspace/panels/canvas/components/assetMenu.vue",
     "apps/web/src/pages/workspace/panels/canvas/components/canvasMenu.vue",
     "apps/web/src/pages/workspace/panels/document/components/fileTree.vue",
-    "apps/web/src/pages/workspace/panels/document/index.vue"
+    "apps/web/src/pages/workspace/panels/document/index.vue",
+    "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
   "正在下方编辑": [
     "apps/web/src/components/agent/conversation.vue"
@@ -312,7 +313,8 @@
     "apps/web/src/components/settings/panels/pluginMarket/index.vue",
     "apps/web/src/components/settings/tfAccount.vue",
     "apps/web/src/components/settings/tfRechargeDialog.vue",
-    "apps/web/src/main.ts"
+    "apps/web/src/main.ts",
+    "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
   "不支持": [
     "apps/web/src/components/agent/mentionMenu.vue"
@@ -1596,22 +1598,10 @@
   "开启 MCP": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
-  "允许外部 Coding 工具和 Agent 操作 MILI MILI。开启后，将客户端配置添加到对应工具中。": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
-  "连接状态": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
   "刷新": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
-  "已开启": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
   "已关闭": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
-  "{0} 个界面已连接": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
   "首页": [
@@ -1621,9 +1611,6 @@
     "apps/web/src/components/settings/panels/mcp/index.vue",
     "apps/web/src/pages/workspace/index.vue"
   ],
-  "画布与节点操作需要 MILI MILI 界面保持打开。": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
   "服务地址": [
     "apps/web/src/components/settings/panels/mcp/index.vue",
     "apps/web/src/components/settings/panels/pluginMarket/a2aSettingsDialog.vue"
@@ -1631,28 +1618,13 @@
   "首选本地端口": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
-  "默认 10588，占用时自动顺延。保存后自动切换 MCP 端口，地址变化后请重新复制客户端配置。": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
   "MCP 服务地址": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
-  "当前本地监听端口：{0}": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
-  "首选端口 {0} 已被占用，已顺延至 {1}。": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
   "复制 HTTP 配置": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
   "复制 stdio 配置": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
-  "HTTP 配置包含访问凭证，请仅提供给可信的客户端。": [
-    "apps/web/src/components/settings/panels/mcp/index.vue"
-  ],
-  "教外部 Agent 组合使用 MILI MILI 工具。将 SKILL.md 安装到对应 Coding 工具的技能目录。": [
     "apps/web/src/components/settings/panels/mcp/index.vue"
   ],
   "查看 Skill": [
@@ -6404,5 +6376,117 @@
   ],
   "FFmpeg 不能操作悬空符号链接": [
     "packages/ffmpeg/src/runtime.ts"
+  ],
+  "连接 AI 助手": [
+    "apps/web/src/components/settings/index.vue",
+    "apps/web/src/pages/home/index.vue"
+  ],
+  "正在读取连接设置…": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "打开 MCP 开关后，即可复制连接指令。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "复制连接指令": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "在客户端填写访问凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "请在运行 MILI MILI 的电脑上复制访问凭证。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "收到助手提示时，把凭证粘贴到客户端的凭证框或终端的隐藏输入处。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "访问凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "复制访问凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "更换凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "生成访问凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "请在关闭面板前复制凭证。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "验证连接": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "把下面这句话发给助手。它能返回工作区目录，就表示连接成功。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "复制验证指令": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "验证指令": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "云端访问凭证以 mcp_ 开头。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "请更新客户端保存的工作区凭证并重新连接。Codex 使用 MILIMILI_MCP_TOKEN。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "MILI MILI 页面": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "助手可操作 {0} 个 MILI MILI 页面": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "操作画布或文档时，请打开对应页面。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "首选端口已被占用，当前使用 {0}。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "凭证有效期至 {0}。更换凭证后，旧配置会失效。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "撤销凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "继续后，所有使用原凭证的客户端都需要重新配置。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "连接指令": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "用 milimili 查看当前工作区": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "关闭面板后无法再次查看原凭证。已配置的客户端可直接验证。若找不到原凭证，可在这里更换。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "查看凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "隐藏凭证": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "当前工作区": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "在助手中添加 MILI MILI": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "把连接指令粘贴到 Codex 等助手的聊天框，然后发送。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "先点「生成访问凭证」，再从这里复制到助手指定的凭证输入框。": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "助手提示凭证无效或 401？": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "MCP 地址与手动配置": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
+  ],
+  "复制地址": [
+    "apps/web/src/components/settings/panels/mcp/index.vue"
   ]
 }
