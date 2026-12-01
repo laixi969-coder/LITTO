@@ -2,12 +2,13 @@
   <section class="characterPicker" aria-label="角色选用" :aria-busy="loading || busy">
     <div v-if="!alwaysOpen" class="pickerHeader">
       <strong>角色库</strong>
-      <el-button :disabled="disabled || busy" :aria-expanded="expanded" @click="opened = !opened">{{ expanded ? '收起角色库' : '选择角色' }}</el-button>
+      <el-button :disabled="disabled || busy" :aria-expanded="expanded" @click="opened = !opened">{{ expanded ? '收起角色库' : '选演员' }}</el-button>
     </div>
-    <ul v-if="selections.length" class="selectedCast" aria-label="已选角色">
-      <li v-for="selection in selections" :key="selection.libraryId">
+    <ul v-if="selections.length" ref="selectedCast" class="selectedCast" aria-label="已选角色">
+      <li v-for="selection in selections" :key="selection.libraryId" :data-actor-id="selection.libraryId">
         <img v-if="selection.imageUrl" :src="selection.imageUrl" alt="" />
         <div class="castRole"><strong>{{ selection.actorName }}</strong><el-input :modelValue="selection.roleName" :aria-label="`${selection.actorName} 饰演的人物`" placeholder="饰演的人物（可选）" :maxlength="120" :disabled="disabled || busy" @update:modelValue="setRole(selection.libraryId, $event)" /></div>
+        <el-button v-if="expanded" text :disabled="disabled || busy" :aria-pressed="replaceId === selection.libraryId" @click="replaceId = replaceId === selection.libraryId ? '' : selection.libraryId">{{ replaceId === selection.libraryId ? '取消换人' : '换演员' }}</el-button>
         <el-button text :disabled="disabled || busy" :aria-label="`移除角色 ${selection.actorName}`" @click="removeCharacter(selection.libraryId)">移除</el-button>
       </li>
     </ul>
@@ -16,6 +17,7 @@
         <el-input v-model="query" clearable :maxlength="120" placeholder="搜索角色名称或描述" aria-label="搜索角色" :disabled="busy" />
         <el-button v-if="editable" :disabled="disabled || busy || !!editor" @click="openEditor()">添加角色</el-button>
       </div>
+      <p v-if="replacing" class="pickerHint" role="status">选择接替「{{ replacing.roleName || replacing.actorName }}」的演员</p>
       <div class="pickerFilters">
         <label>性别<select v-model="genderFilter" aria-label="性别" :disabled="busy"><option value="">全部性别</option><option v-for="item in castingGenders" :key="item">{{ item }}</option><option>未标注</option></select></label>
         <label>年龄段<select v-model="ageFilter" aria-label="年龄段" :disabled="busy"><option value="">全部年龄段</option><option v-for="item in castingAgeGroups" :key="item" :value="item">{{ item }}（{{ castingAgeRanges[item] }}）</option><option>未标注</option></select></label>
@@ -40,7 +42,7 @@
       <div v-else-if="characters.length" class="characterGrid">
         <article v-for="character in characters" :key="character.id" :class="{ selected: selectedIds.has(character.id) || inProject(character) }">
           <el-image v-if="character.media" :src="mediaUrl(character.media.url)" :alt="character.name" :previewSrcList="(character.images?.length ? character.images : [character.media]).map(image => mediaUrl(image.url))" previewTeleported fit="contain" loading="lazy" />
-          <label class="characterChoice"><input type="checkbox" :checked="selectedIds.has(character.id) || inProject(character)" :disabled="!editable || disabled || busy || inProject(character) || !character.media" @change="toggleCharacter(character)" /><strong>{{ character.name }}</strong></label>
+          <label class="characterChoice"><input type="checkbox" :checked="selectedIds.has(character.id) || (!selectExisting && inProject(character))" :disabled="!editable || disabled || busy || (!selectExisting && inProject(character)) || !!replacing && selectedIds.has(character.id) || !character.media" @change="toggleCharacter(character)" /><strong>{{ character.name }}</strong></label>
           <small>{{ character.attributes?.casting?.gender ?? '性别未标注' }} · {{ character.attributes?.casting?.ageGroup ?? '年龄未标注' }}</small>
           <p v-if="character.description" :title="character.description">{{ character.description }}</p>
           <small v-if="inProject(character)">已在本项目</small>
@@ -52,7 +54,7 @@
     </div>
     <div v-if="selections.length" class="pickerFooter">
       <span role="status">已选 {{ selections.length }} 位角色{{ projectId ? '' : '，开始创作时带入项目' }}</span>
-      <el-button v-if="projectId" type="primary" :loading="importing" :disabled="disabled || saving" @click="importSelection">加入本项目</el-button>
+      <el-button v-if="projectId && !deferImport" type="primary" :loading="importing" :disabled="disabled || saving" @click="importSelection">加入本项目</el-button>
     </div>
   </section>
 </template>
@@ -63,17 +65,19 @@ import { castingAgeGroups, castingAgeRanges, castingGenders, type CharacterCasti
 import { cloudRequest, getMe, isAuthDisabled } from "@/lib/session";
 import { importCharacters, type CharacterSelection, type LibraryCharacter } from "@/lib/characterAssets";
 
-const props = withDefaults(defineProps<{ alwaysOpen?: boolean; disabled?: boolean; projectId?: string; projectAssets?: { id: string; attributes?: { importedFrom?: string } }[] }>(), { projectAssets: () => [] });
+const props = withDefaults(defineProps<{ alwaysOpen?: boolean; deferImport?: boolean; selectExisting?: boolean; disabled?: boolean; projectId?: string; projectAssets?: { id: string; attributes?: { importedFrom?: string } }[] }>(), { projectAssets: () => [] });
 const selections = defineModel<CharacterSelection[]>({ default: () => [] });
-const emit = defineEmits<{ imported: []; changed: []; busy: [value: boolean] }>();
+const emit = defineEmits<{ imported: [ids: string[]]; changed: []; busy: [value: boolean] }>();
 const opened = ref(false), expanded = computed(() => props.alwaysOpen || opened.value);
 const loading = ref(false), importing = ref(false), saving = ref(false);
 const busy = computed(() => importing.value || saving.value);
-const editable = !isAuthDisabled() && ["OWNER", "ADMIN", "EDITOR"].includes(getMe()?.role ?? "");
+const editable = isAuthDisabled() || ["OWNER", "ADMIN", "EDITOR"].includes(getMe()?.role ?? "");
 const error = ref(""), readError = ref(""), notice = ref("");
 const characters = ref<LibraryCharacter[]>([]), query = ref(""), favoritesOnly = ref(false);
 const genderFilter = ref(""), ageFilter = ref(""), revision = ref(0);
 const editor = shallowRef<"new" | LibraryCharacter | null>(null), draftCasting = ref<CharacterCasting>({}), draftName = ref(""), portrait = shallowRef<File>();
+const replaceId = ref("");
+const replacing = computed(() => selections.value.find(item => item.libraryId === replaceId.value));
 const selectedIds = computed(() => new Set(selections.value.map(item => item.libraryId)));
 const localIds = computed(() => new Set(props.projectAssets.map(item => item.id)));
 const importedIds = computed(() => new Set(props.projectAssets.map(item => item.attributes?.importedFrom)));
@@ -88,14 +92,17 @@ const searchParams = computed(() => {
   return params.toString();
 });
 function refresh() { revision.value++; }
-defineExpose({ refresh });
+const selectedCast = ref<HTMLElement>();
+function focusRole(id: string) {
+  if (id) selectedCast.value?.querySelector<HTMLInputElement>('[data-actor-id="' + CSS.escape(id) + '"] input')?.focus();
+}
+defineExpose({ refresh, importSelection, focusRole });
 watch([expanded, searchParams, revision], ([open, params], previous, onCleanup) => {
   if (!open) return;
   let active = true;
   loading.value = true; readError.value = "";
   const timer = setTimeout(async () => {
     try {
-      if (isAuthDisabled()) throw new Error("请登录账号工作区后使用跨项目角色库。");
       const rows = await cloudRequest<LibraryCharacter[]>(`/library/assets?${params}`);
       if (active) characters.value = rows;
     } catch (cause) {
@@ -108,9 +115,11 @@ function removeCharacter(id: string) { selections.value = selections.value.filte
 function setRole(id: string, roleName: string) { selections.value = selections.value.map(selection => selection.libraryId === id ? { ...selection, roleName } : selection); }
 function toggleCharacter(character: LibraryCharacter) {
   if (selectedIds.value.has(character.id)) return removeCharacter(character.id);
-  if (selections.value.length >= 20) { error.value = "每次最多选用 20 位角色"; return; }
+  if (!replacing.value && selections.value.length >= 20) { error.value = "每次最多选用 20 位角色"; return; }
   error.value = ""; notice.value = "";
-  selections.value = [...selections.value, { libraryId: character.id, actorName: character.name, roleName: "", imageUrl: character.media ? mediaUrl(character.media.url) : "" }];
+  const actor = { libraryId: character.id, actorName: character.name, roleName: replacing.value?.roleName || replacing.value?.actorName || "", imageUrl: character.media ? mediaUrl(character.media.url) : "" };
+  selections.value = replacing.value ? selections.value.map(item => item.libraryId === replaceId.value ? actor : item) : [...selections.value, actor];
+  replaceId.value = "";
 }
 function openEditor(character?: LibraryCharacter) {
   editor.value = character ?? "new";
@@ -130,7 +139,7 @@ async function saveCharacter() {
       if (draftCasting.value.gender) params.set("gender", draftCasting.value.gender);
       if (draftCasting.value.ageGroup) params.set("ageGroup", draftCasting.value.ageGroup);
       await cloudRequest(`/library/characters?${params}`, "POST", portrait.value);
-      query.value = draftName.value; genderFilter.value = ""; ageFilter.value = "";
+      favoritesOnly.value = false; query.value = draftName.value; genderFilter.value = ""; ageFilter.value = "";
     } else {
       await cloudRequest(`/library/assets/${encodeURIComponent(editor.value.id)}/casting`, "PUT", draftCasting.value);
     }
@@ -146,8 +155,10 @@ async function importSelection() {
     const cast = await importCharacters(props.projectId, selections.value);
     notice.value = `已加入本项目：${cast.map(item => item.roleName).join("、")}`;
     selections.value = [];
+    emit("imported", cast.map(item => item.assetId));
+    return true;
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "角色导入失败，已选角色保留，可重试"; opened.value = true; }
-  finally { importing.value = false; emit("busy", false); emit("imported"); }
+  finally { importing.value = false; emit("busy", false); }
 }
 </script>
 

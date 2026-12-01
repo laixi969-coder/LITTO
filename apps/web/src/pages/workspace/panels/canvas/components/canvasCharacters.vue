@@ -3,19 +3,18 @@
     <header><strong>画布选角</strong><el-button text :disabled="busy || importing" aria-label="关闭画布选角" @click="visible = false">关闭</el-button></header>
     <p class="castingHint">{{ target ? `当前镜头：${target.data.label || '未命名镜头'}` : '选中一个图片生成节点，在这里安排出镜角色；也可先将角色加入项目备用。' }}</p>
     <p v-if="videoKeyframe" class="castingHint">正在为视频的图片关键帧选角，视频会沿用该关键帧中的人物。</p>
-    <p v-if="error" class="castingError" role="alert">{{ error }}</p>
+    <p v-if="error" class="castingError" role="alert">{{ error }} <el-button v-if="!linkedReady" text :disabled="loading || busy" @click="readLinked">重新读取</el-button></p>
     <p v-if="message" class="castingHint" role="status">{{ message }}</p>
     <p v-if="loading" role="status">正在读取本项目角色…</p>
     <template v-else>
-      <p v-if="target" class="castingHint">已关联：{{ linkedNames || '尚未选角' }}</p>
+      <p v-if="target && linkedReady" class="castingHint">已关联：{{ linkedNames || '尚未选角' }}</p>
       <div v-if="characters.length" class="projectCharacters">
         <label v-for="character in characters" :key="character.id">
           <img v-if="portraits[character.attributes?.authoritativeReference ?? '']" :src="mediaUrl(portraits[character.attributes?.authoritativeReference ?? '']!.url)" alt="" />
-          <input v-model="chosenIds" type="checkbox" :value="character.id" :disabled="!target || busy || importing || target.data.generationPending" />
+          <input v-model="chosenIds" type="checkbox" :value="character.id" :disabled="!target || !linkedReady || busy || importing || target.data.generationPending" />
           <span>{{ character.name }}</span>
         </label>
       </div>
-      <el-button v-if="target" type="primary" :loading="busy" :disabled="loading || importing || !!target.data.generationPending" @click="applyCharacters">应用到当前镜头</el-button>
       <p v-if="target?.data.generationPending" class="castingHint">当前镜头正在生成，完成或停止后可调整角色。</p>
       <details class="uploadCharacter"><summary>上传或关联角色图片</summary>
         <label>关联到角色<select v-model="uploadAssetId" :disabled="busy || importing"><option value="">新建角色</option><option v-for="character in characters" :key="character.id" :value="character.id">{{ character.name }}</option></select></label>
@@ -24,7 +23,8 @@
         <label class="uploadButton">上传角色图片<input type="file" multiple accept="image/png,image/jpeg,image/webp" aria-label="上传角色参考图片" :disabled="busy || importing || !uploadAssetId && !uploadName.trim()" @change="uploadCharacterFiles" /></label>
         <el-button v-if="selectedNode?.type === 'remote-imageNode' && selectedNode.data.outputs?.image?.value" :disabled="busy || importing || !uploadAssetId && !uploadName.trim()" @click="useCanvasImage">关联画布中选中的图片</el-button>
       </details>
-      <characterPicker v-model="librarySelection" :projectId="projectId" :projectAssets="characters" :disabled="busy || loading" @busy="importing = $event" @imported="refreshImported" />
+      <characterPicker v-model="librarySelection" :projectId="projectId" :projectAssets="characters" :disabled="busy || loading" @busy="importing = $event" :deferImport="!!target" @imported="refreshImported" />
+      <el-button v-if="target" type="primary" :loading="busy" :disabled="!linkedReady || loading || importing || !!target.data.generationPending" @click="applyCharacters">应用到当前镜头</el-button>
     </template>
   </section>
 </template>
@@ -38,7 +38,7 @@ import { uploadNodeFile } from "@toonflow/nodes-scaffold/workspaceFiles";
 import { cloudRequest } from "@/lib/session";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import characterPicker from "@/components/characterPicker.vue";
-import type { CharacterSelection } from "@/lib/characterAssets";
+import { importCharacters, type CharacterSelection } from "@/lib/characterAssets";
 
 type Character = { id: string; name: string; type: string; attributes?: { authoritativeReference?: string; importedFrom?: string } };
 type AssetImage = { id: string; url: string; mime: string };
@@ -60,6 +60,8 @@ const target = computed(() => videoKeyframe.value ?? (selectedNode.value && ["re
 const portraits = computed(() => Object.fromEntries(images.value.map(image => [image.id, image])));
 const linkedNames = computed(() => characters.value.filter(character => linkedIds.value.includes(character.id)).map(character => character.name).join("、"));
 const mediaUrl = (url: string) => url.startsWith("/") ? `/cloud${url}` : url;
+const linkedReady = ref(false);
+let linkedUpdatedAt: string | undefined;
 let revision = 0;
 onScopeDispose(() => { revision++; });
 async function loadCharacters() {
@@ -67,14 +69,13 @@ async function loadCharacters() {
   characters.value = assets.filter(asset => asset.attributes?.authoritativeReference && asset.type === "Character");
   images.value = media;
 }
-async function refreshImported() {
-  const previous = new Set(characters.value.map(character => character.id));
-  try { await loadCharacters(); chosenIds.value = [...new Set([...chosenIds.value, ...characters.value.filter(character => !previous.has(character.id)).map(character => character.id)])]; }
+async function refreshImported(ids: string[]) {
+  try { await loadCharacters(); chosenIds.value = [...new Set([...chosenIds.value, ...ids])]; }
   catch (cause) { error.value = cause instanceof Error ? cause.message : "角色读取失败"; }
 }
 async function readLinked() {
   const request = ++revision, node = target.value;
-  loading.value = true; error.value = ""; message.value = "";
+  loading.value = true; linkedReady.value = false; linkedIds.value = []; chosenIds.value = []; error.value = ""; message.value = "";
   try {
     await loadCharacters();
     const shotId = node?.data.production?.shotId;
@@ -83,10 +84,12 @@ async function readLinked() {
     const ids = shot ? shot.visibleAssetIds ?? shot.assetIds : node ? flow.edges.value.filter(edge => edge.target === node.id && edge.targetHandle === "in").map(edge => flow.findNode(edge.source)?.data.characterAssetId).filter(Boolean) : [];
     linkedIds.value = ids.filter((id: string) => characters.value.some(character => character.id === id));
     chosenIds.value = [...linkedIds.value];
+    linkedUpdatedAt = shot?.updatedAt;
+    linkedReady.value = true;
   } catch (cause) { if (request === revision) error.value = cause instanceof Error ? cause.message : "角色读取失败"; }
   finally { if (request === revision) loading.value = false; }
 }
-watch([visible, () => target.value?.id], ([opened]) => { if (opened) void readLinked(); else revision++; });
+watch([visible, () => target.value?.id, () => target.value?.data.production?.shotId], ([opened]) => { librarySelection.value = []; if (opened) void readLinked(); else revision++; });
 async function uploadCharacterFiles(event: Event) {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
@@ -142,20 +145,36 @@ async function registerPhotos(files: File[], sourceNodeId?: string) {
 }
 async function applyCharacters() {
   const node = target.value;
-  if (!node || busy.value || loading.value || importing.value || node.data.generationPending) return;
-  const signal = props.getSignal(), files = useWorkspaceFiles(props.directory), chosen = [...chosenIds.value];
+  if (!node || !linkedReady.value || busy.value || loading.value || importing.value || node.data.generationPending) return;
+  const signal = props.getSignal(), files = useWorkspaceFiles(props.directory), chosen = [...chosenIds.value], current = revision;
+  const assertTarget = () => {
+    signal.throwIfAborted();
+    if (!visible.value || current !== revision || target.value?.id !== node.id || node.data.generationPending) throw new Error("镜头选择或生成状态已改变，请重新确认出镜演员");
+  };
   busy.value = true; error.value = ""; message.value = "";
   try {
-    signal.throwIfAborted();
+    if (librarySelection.value.length) {
+      const cast = await importCharacters(props.projectId, librarySelection.value);
+      await loadCharacters();
+      assertTarget();
+      for (const actor of cast) if (!chosen.includes(actor.assetId)) chosen.push(actor.assetId);
+      chosenIds.value = chosen;
+      librarySelection.value = [];
+    }
+    assertTarget();
     if (node.data.production?.shotId) {
       const shot = await cloudRequest<Shot>(`/shots/${encodeURIComponent(node.data.production.shotId)}`);
+      assertTarget();
+      if (shot.updatedAt !== linkedUpdatedAt) { linkedReady.value = false; throw new Error("镜头已被其他操作更新，请重新读取后选角"); }
       if (shot.projectId !== props.projectId) throw new Error("镜头不属于当前项目，未修改角色");
       const characterIds = new Set(characters.value.map(character => character.id));
       const visibleAssetIds = [...new Set([...(shot.visibleAssetIds ?? shot.assetIds).filter(id => !characterIds.has(id)), ...chosen])];
       if (JSON.stringify(visibleAssetIds) !== JSON.stringify(shot.visibleAssetIds ?? shot.assetIds)) {
         if (shot.heroKeyframeId || shot.approvedTakeId) await ElMessageBox.confirm("调整出镜角色会使已采用画面的检查记录过期，原有画面保留。", "调整镜头角色", { confirmButtonText: "应用角色", cancelButtonText: "取消" });
-        signal.throwIfAborted();
-        await cloudRequest(`/shots/${encodeURIComponent(shot.id)}`, "PATCH", { assetIds: [...new Set([...shot.assetIds, ...chosen])], visibleAssetIds, initiallyHiddenAssetIds: shot.initiallyHiddenAssetIds?.filter(id => visibleAssetIds.includes(id)), expectedUpdatedAt: shot.updatedAt, confirm: !!(shot.heroKeyframeId || shot.approvedTakeId) });
+        assertTarget();
+        const updated = await cloudRequest<Shot>(`/shots/${encodeURIComponent(shot.id)}`, "PATCH", { assetIds: [...new Set([...shot.assetIds, ...chosen])], visibleAssetIds, initiallyHiddenAssetIds: shot.initiallyHiddenAssetIds?.filter(id => visibleAssetIds.includes(id)), expectedUpdatedAt: shot.updatedAt, confirm: !!(shot.heroKeyframeId || shot.approvedTakeId) });
+        assertTarget();
+        linkedUpdatedAt = updated.updatedAt;
       }
       linkedIds.value = chosen;
       window.dispatchEvent(new Event("milimiliProductionUpdated"));
@@ -188,14 +207,14 @@ async function applyCharacters() {
             const mimeType = blob.type || image.mime;
             const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
             const path = await uploadNodeFile(files, id, new File([blob], `character.${extension}`, { type: mimeType }));
-            signal.throwIfAborted();
+            assertTarget();
             const sourceNode = { id, type: "remote-imageNode", position: { x: node.position.x - 360, y: node.position.y + index * 220 }, ...(node.parentNode ? { parentNode: node.parentNode } : {}), data: { label: `${character.name} · 角色参考`, characterAssetId: assetId, characterReferenceId: image.id, outputs: { image: { dataType: "IMAGE", value: { url: path, mimeType: blob.type || image.mime } } } } };
             flow.addNodes(sourceNode);
             source = flow.findNode(id)!;
           }
           sources.push(source.id);
         }
-        signal.throwIfAborted();
+        assertTarget();
         flow.removeEdges(flow.edges.value.filter(edge => edge.target === node.id && edge.targetHandle === "in" && flow.findNode(edge.source)?.data.characterAssetId && !sources.includes(edge.source)));
         for (const source of sources) if (!flow.edges.value.some(edge => edge.target === node.id && edge.targetHandle === "in" && edge.source === source && edge.sourceHandle === "image")) flow.addEdges({ id: crypto.randomUUID(), source, sourceHandle: "image", target: node.id, targetHandle: "in" });
       });
@@ -203,7 +222,7 @@ async function applyCharacters() {
       message.value = "角色定妆参考已连接到当前图片节点，生成时会随请求发送。";
     }
   } catch (cause) { if (cause !== "cancel" && cause !== "close") error.value = cause instanceof Error ? cause.message : "角色关联失败"; }
-  finally { busy.value = false; if (target.value?.id !== node.id) void readLinked(); }
+  finally { busy.value = false; }
 }
 </script>
 

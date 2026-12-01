@@ -93,7 +93,7 @@ export async function createApp({
     if (atlasCloudInfo?.isFile() && !atlasCloudInfo.isSymbolicLink()) {
       const previous = createHash("sha256").update(await readFile(atlasCloudTarget)).digest("hex");
       // ACT: 仅升级已知内置版本，已编辑过的模型和供应商代码由用户手动更新。
-      if (["55852d16f37843d380c3ccfdf0d46b3c6a4ea2d87558518f3d1be0536b348ba0", "bd646c33ea48d87e34c076826455f2e1d365df3fbd41763b9868fae068c5af90"].includes(previous)) await writeAtomic(atlasCloudTarget, await readFile(resolve(providersRoot, "media/atlasCloud.ts")));
+      if (["55852d16f37843d380c3ccfdf0d46b3c6a4ea2d87558518f3d1be0536b348ba0", "bd646c33ea48d87e34c076826455f2e1d365df3fbd41763b9868fae068c5af90", "66c885a0111a8d6c0d21376a0c24c6fa809d11e3982d96c8b8c6f13e84f55b6e", "b0f234bf709c59cbab426193cc986846436fdb3409fddc3dce1b48aca4d31c6a"].includes(previous)) await writeAtomic(atlasCloudTarget, await readFile(resolve(providersRoot, "media/atlasCloud.ts")));
     }
     await initializePlugins(resolve(dataDirectory, "providers"), resolve(providersRoot, "media"), autoInstallProviders);
   }
@@ -115,7 +115,7 @@ export async function createApp({
   const trustedOrigins = (process.env.MILIMILI_CORS_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
   const trustedHosts = ["localhost", "127.0.0.1", "[::1]", ...(process.env.MILIMILI_TRUSTED_HOSTS ?? "").split(",").map(value => value.trim()).filter(Boolean)];
   if (trustedOrigins.length) app.use(cors({ origin: trustedOrigins, credentials: true }));
-  app.use("/api", (req, res, next) => {
+  app.use(["/api", "/cloud"], (req, res, next) => {
     const origin = req.get("origin");
     if (!authEnabled() && (!trustedHosts.includes(req.hostname)
       || (origin ? origin !== `${req.protocol}://${req.get("host")}` && !trustedOrigins.includes(origin) : req.get("sec-fetch-site") === "cross-site")))

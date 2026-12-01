@@ -14,6 +14,8 @@ metadata:
 
 ## 从哪里开始
 
+为视频配对白、录旁白、做 BGM，或保留原声只替换一条轨时，读取[视频配音与配乐](../videoSound/SKILL.md)，沿用本项目选角和剪辑时间线。
+
 当前项目 `brief.kind=shortDramaCommerce` 时，使用[短剧带货](references/shortDramaCommerce.md)及其商品衔接方法，沿用公共摄影、资产与生成链路。
 
 当前项目 `brief.kind=serial` 且 `serialFormat=short` 时，按[短剧故事创作](../story/shortDrama.md)组织故事。采用后按剧情片要求做剧本、拆解、资产与分镜，每集的制作序列引用同一项目的采用稿与资产。

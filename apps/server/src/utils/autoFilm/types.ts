@@ -42,6 +42,7 @@ export interface AutoFilmTask {
   createdAt: string;
   updatedAt: string;
   script: string;
+  cast?: { libraryId: string; assetId: string; actorName: string; roleName: string; mediaId: string; path: string; mimeType: string }[];
   references: { name: string; path: string; mimeType: string; mediaId: string }[];
   sessionFile?: string;
   handoffSessionFile?: string;

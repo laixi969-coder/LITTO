@@ -291,11 +291,13 @@ export const videoGenerationSchema = z.strictObject({
   ]).optional().describe("单图等模式传枚举字符串；多参考模式优先传真实数组，如 [\"imageReference:15\",\"audioReference:3\"]，也兼容该数组的 JSON 字符串。具体值须与 listMediaModels 一致。"),
 });
 export const audioGenerationSchema = z.strictObject({
+  videos: z.array(videoReference).max(1).optional().describe("Seed Audio 1.5 按视频配声使用一段参考视频"),
+  audioPurpose: z.enum(["speech", "narration", "music", "soundEffect"]).optional().describe("音轨用途：镜头对白用 speech，独立画外旁白用 narration，纯配乐用 music，音效用 soundEffect"),
   voiceLineId: z.string().uuid().optional().describe("固定角色配音必须传 voiceProject 的台词ID；服务端按已保存角色校验供应商、模型、音色、原文及表演，不跟随音乐默认模型"),
   audioParameters: z.record(z.string().min(1).max(100), z.union([z.string().max(20000), z.number().finite(), z.boolean()])).refine(value => Object.keys(value).length <= 40, "音频参数最多 40 项").optional().describe("仅使用供应商已同步参数定义中的额外音频参数，例如音乐的 lyrics、instrumental、duration。不能覆盖 model、text、prompt、音色或格式等已有字段。"),
   providerId: sharedFields.providerId,
   modelId: sharedFields.modelId,
-  prompt: z.string().trim().min(1).max(100000).describe("语音模型只写实际要念的完整台词，不夹入说话人介绍、声音描述或表演指令；表演写 instructions 并核实模型支持。音乐/音效模型写对应内容提示。"),
+  prompt: z.string().trim().min(1).max(100000).describe("Seed Audio 1.5 场景提示包含时间点、表演和逐字台词，纯 BGM 指定无对白和人声；其他语音模型只写实际要念的完整台词，不夹入说话人介绍、声音描述或表演指令；表演写 instructions 并核实模型支持。音乐/音效模型写对应内容提示。"),
   outputDirectory: sharedFields.outputDirectory,
   audios: z.array(audioReference).max(64).optional(),
   instructions: z.string().trim().max(2000).optional().describe("固定角色配音建议省略，服务端自动拼接已保存的角色说话习惯、情绪和表演；显式提供时须完全一致"),

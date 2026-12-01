@@ -221,9 +221,9 @@ export function useNodeAi() {
   }
 
   async function generateMedia<T extends "image" | "video" | "audio">(mediaType: T, input: NodeImageRequest | NodeVideoRequest | NodeAudioRequest, signal?: AbortSignal, onJob?: (id: string) => void, requestId?: string) {
-    const result = await readResult<{ jobId: string } | { path: string; mimeType: string; mediaType: T }[]>(await fetch("/api/ai/media/generate", {
+    const result = await readResult<{ jobId: string } | { path: string; mimeType: string; mediaType: T; track?: string }[]>(await fetch("/api/ai/media/generate", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-toonflow-workspace": "1" },
+      headers: { "Content-Type": "application/json", "x-toonflow-workspace": "1", "x-milimili-csrf": "1" },
       body: JSON.stringify({ ...input, mediaType, requestId }),
       signal: requestSignal(signal),
     }));

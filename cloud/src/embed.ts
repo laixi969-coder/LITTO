@@ -12,12 +12,13 @@ import { seedSkills } from "./domain/market-seed.ts";
 import { sweepUploads } from "./routes/extra.ts";
 import { sweepWorkspacePurges } from "./storage.ts";
 import { recoverInterruptedRenders } from "./domain/nle-render.ts";
+export { importFromLibrary } from "./domain/library.ts";
 export { configureWorkspacePurge } from "./storage.ts";
 export { configureNarrativeGate } from "./domain/narrativeGate.ts";
 export { configureWorkspaceStorage, reserveWorkspaceStorage } from "./storage.ts";
 export { storage, mediaView, saveMedia, sniff } from "./storage.ts";
 
-export { resolveSession, modelPermissions, requireModelAccess, firstDesktopAccount, prepareShareWindow, resetDesktopOwnerPassword } from "./auth.ts";
+export { assertWorkspaceEditor, localProductionSession, resolveSession, modelPermissions, requireModelAccess, firstDesktopAccount, prepareShareWindow, resetDesktopOwnerPassword } from "./auth.ts";
 export { mcpCredentialStatus, issueMcpCredential, revokeMcpCredential, resolveMcpCredential, resolveMcpCredentialHash } from "./auth.ts";
 export { validMutationSource } from "./requestSecurity.ts";
 export type { Auth, Role } from "./auth.ts";
@@ -43,7 +44,14 @@ export { configureWorkspaceVision } from "./domain/qc-vision.ts";
 export { inspectAd } from "./domain/adReview.ts";
 export { accountOf, adminAdjust, creditsFor, hold, charge, release } from "./credits.ts";
 export { trialProviderId, trialStatus, trialModelAccess, reserveTrialTokens, settleTrialTokens } from "./trial.ts";
-export const cloudRequestListener = getRequestListener(app.fetch);
+export const cloudRequestListener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+
+export function localProductionListener(sessionToken: () => string) {
+    return getRequestListener(request => {
+        request.headers.set("authorization", "Bearer " + sessionToken());
+        return app.fetch(request);
+    }, { overrideGlobalObjects: false });
+}
 
 let started = false;
 export function initCloud() {

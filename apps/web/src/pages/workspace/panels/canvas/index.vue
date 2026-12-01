@@ -96,6 +96,8 @@
       <selectionToolbar
         :key="JSON.stringify(['selectionToolbar', project?.directory, canvasId])"
         ref="selectionToolbarRef"
+        :castingEnabled="!!project?.projectId"
+        @casting="castingVisible = true"
         :batchHistory="canvasHistory.batch"
         :getSignal="getCanvasSignal"
         :disabled="!canvasId || !project?.directory" />

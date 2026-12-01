@@ -41,6 +41,7 @@ const textValue = computed(() => {
 });
 
 function sourceLabel(mention: AgentMention) {
+  if (mention.source.kind === "actor") return "演员 · " + mention.label;
   return mention.source.kind === "asset" ? `全局素材 / ${mention.source.path}`
     : `${mention.source.canvasName} / ${mention.source.nodeName} / ${mention.source.outputName}（${mention.source.nodeId}）`;
 }
@@ -66,7 +67,8 @@ watch([previewVisible, selected, () => props.directory], async ([visible, mentio
   onCleanup(() => { controller.abort(); release(); });
   loading.value = true;
   try {
-    if (mention.source.kind === "asset" && mentionThumbnailProps(mention).globalAsset) {
+    if (mentionThumbnailProps(mention).actorPortrait) previewUrl.value = value!.url!;
+    else if (mention.source.kind === "asset" && mentionThumbnailProps(mention).globalAsset) {
       const { data } = await axios.get<Blob>("/api/assets/read", { params: { path: mention.source.path }, responseType: "blob", signal: controller.signal });
       controller.signal.throwIfAborted();
       previewUrl.value = URL.createObjectURL(data);

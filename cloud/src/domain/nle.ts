@@ -14,10 +14,10 @@ import type { ShotInput } from "./schema.ts";
  * An incoming `dissolve` of d seconds is the only way two clips on one track may overlap (by d). `fade_black` dips without overlap.
  */
 export type Transition = { type: "cut" | "dissolve" | "fade_black"; duration: number };
-export type Track = { id: string; kind: "video" | "audio"; name: string; role?: "dialogue" | "music" | "sfx"; muted: boolean; locked: boolean; gainDb: number };
+export type Track = { id: string; kind: "video" | "audio"; name: string; role?: "dialogue" | "narration" | "music" | "sfx"; muted: boolean; locked: boolean; gainDb: number };
 export type EClip = { id: string; trackId: string; type: "shot" | "media"; shotId?: string; mediaId?: string; refId?: string; start: number; duration: number; in: number; speed: number; transition: Transition; gainDb: number; fadeIn: number; fadeOut: number; label: string; auto?: boolean; linkedClipId?: string; audioDetached?: boolean; dialogueLineIndex?: number; dialogueText?: string };
 export type Marker = { id: string; t: number; label: string };
-export type Duck = { underRole: "dialogue" | "music" | "sfx"; amountDb: number };
+export type Duck = { underRole: "dialogue" | "narration" | "music" | "sfx"; amountDb: number };
 export type Body = { fps: number; tracks: Track[]; clips: EClip[]; markers: Marker[]; grade: Grade | null; duck: Duck | null };
 export type EditRow = Body & { version: number; history: string[]; future: string[] };
 
@@ -72,6 +72,7 @@ const defaultTracks = (): Track[] => [
     { id: "A1", kind: "audio", name: "A1 对白/现场", role: "dialogue", muted: false, locked: false, gainDb: 0 },
     { id: "A2", kind: "audio", name: "A2 音乐", role: "music", muted: false, locked: false, gainDb: 0 },
     { id: "A3", kind: "audio", name: "A3 音效", role: "sfx", muted: false, locked: false, gainDb: 0 },
+    { id: "A4", kind: "audio", name: "A4 旁白", role: "narration", muted: false, locked: false, gainDb: 0 },
 ];
 const newClip = (p: Partial<EClip> & Pick<EClip, "trackId" | "type" | "start" | "duration">): EClip => ({ id: ulid(), in: 0, speed: 1, transition: { type: "cut", duration: 0 }, gainDb: 0, fadeIn: 0, fadeOut: 0, label: "", ...p });
 
@@ -174,12 +175,12 @@ export const opSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("set_transition"), id: z.string(), transition: tr }),
     z.object({ type: z.literal("set_gain"), id: z.string(), gainDb: num.min(-60).max(24).optional(), fadeIn: num.min(0).optional(), fadeOut: num.min(0).optional() }),
     z.object({ type: z.literal("set_speed"), id: z.string(), speed: num.min(0.25).max(4) }),
-    z.object({ type: z.literal("add_track"), kind: z.enum(["video", "audio"]), name: z.string().optional(), role: z.enum(["dialogue", "music", "sfx"]).optional() }),
-    z.object({ type: z.literal("update_track"), id: z.string(), name: z.string().optional(), role: z.enum(["dialogue", "music", "sfx"]).optional(), muted: z.boolean().optional(), locked: z.boolean().optional(), gainDb: num.min(-60).max(24).optional() }),
+    z.object({ type: z.literal("add_track"), kind: z.enum(["video", "audio"]), name: z.string().optional(), role: z.enum(["dialogue", "narration", "music", "sfx"]).optional() }),
+    z.object({ type: z.literal("update_track"), id: z.string(), name: z.string().optional(), role: z.enum(["dialogue", "narration", "music", "sfx"]).optional(), muted: z.boolean().optional(), locked: z.boolean().optional(), gainDb: num.min(-60).max(24).optional() }),
     z.object({ type: z.literal("add_marker"), t: num.min(0), label: z.string().default("") }),
     z.object({ type: z.literal("remove_marker"), id: z.string() }),
     z.object({ type: z.literal("reorder"), shotIdA: z.string(), shotIdB: z.string() }),
-    z.object({ type: z.literal("set_duck"), duck: z.object({ underRole: z.enum(["dialogue", "music", "sfx"]), amountDb: num.min(-40).max(-1) }).nullable() }),
+    z.object({ type: z.literal("set_duck"), duck: z.object({ underRole: z.enum(["dialogue", "narration", "music", "sfx"]), amountDb: num.min(-40).max(-1) }).nullable() }),
     z.object({ type: z.literal("set_sequence_grade"), grade: z.any().nullable() }),
 ]);
 export type Op = z.infer<typeof opSchema>;
@@ -219,6 +220,7 @@ export function validateTimeline(s: Scope, t: Body) {
             const aspectIssue = output && mediaAspectIssue(s, output);
             if (aspectIssue) throw bad(aspectIssue);
         }
+        if (media?.source === "narrationReference" && tk.role !== "narration" && c.dialogueLineIndex === undefined) throw bad("独立画外旁白请放入旁白轨");
         if (c.dialogueLineIndex !== undefined || c.dialogueText !== undefined || media?.source === "speechReference" || (tk.role === "dialogue" && src.mime?.startsWith("audio/"))) {
             if (!src.mime?.startsWith("audio/")) throw bad("独立逐句配音须引用真实音频素材");
             const parent = t.clips.find(item => item.id === c.linkedClipId);

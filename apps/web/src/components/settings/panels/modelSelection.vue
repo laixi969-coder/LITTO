@@ -30,7 +30,9 @@ import { settings, saveSettings } from "@/stores/settings";
 import { isAuthDisabled, isDesktopShare } from "@/lib/session";
 
 type Kind = "text" | "videoReview" | "image" | "imageEdit" | "video" | "audio" | "music" | "soundEffect";
-type Choice = { providerId: string; modelId: string; providerLabel: string; label: string; type: "text" | "image" | "video" | "audio"; purpose?: "text" | "videoReview"; mode?: unknown; audioTask?: "speech" | "music" | "soundEffect" };
+import { supportsAudioPurpose } from "@toonflow/tools-scaffold/runtime";
+
+type Choice = { providerId: string; modelId: string; providerLabel: string; label: string; type: "text" | "image" | "video" | "audio"; purpose?: "text" | "videoReview"; mode?: unknown; audioTasks?: string[]; audioTask?: "speech" | "music" | "soundEffect" };
 const kinds: { id: Kind; label: string }[] = [{ id: "text", label: "对话与文本" }, { id: "videoReview", label: "视频审阅（视频与声音理解）" }, { id: "image", label: "图片" }, { id: "imageEdit", label: "图片编辑 / 溶图（带参考图）" }, { id: "video", label: "视频" }, { id: "audio", label: "角色配音" }, { id: "music", label: "配乐" }, { id: "soundEffect", label: "音效" }];
 const props = defineProps<{ focus?: "text" | "media"; providerId?: string }>();
 const visibleKinds = computed(() => kinds.filter(kind => !props.focus || (props.focus === "text") === ["text", "videoReview"].includes(kind.id)));
@@ -48,7 +50,7 @@ function supportsImageEdit(model: Choice) {
   const modes = Array.isArray(model.mode) ? model.mode : [];
   return modes.some(mode => mode !== "text") || /\/edit$|image-to-image/i.test(model.modelId);
 }
-const choices = (kind: Kind) => models.value.filter(model => !props.providerId || model.providerId === props.providerId).filter(model => kind === "imageEdit" ? model.type === "image" && supportsImageEdit(model) : kind === "audio" || kind === "music" || kind === "soundEffect" ? model.type === "audio" && (kind === "audio" ? !model.audioTask || model.audioTask === "speech" : model.audioTask === kind) : model.type === (kind === "videoReview" ? "text" : kind) && (kind !== "text" || model.purpose !== "videoReview"));
+const choices = (kind: Kind) => models.value.filter(model => !props.providerId || model.providerId === props.providerId).filter(model => kind === "imageEdit" ? model.type === "image" && supportsImageEdit(model) : kind === "audio" || kind === "music" || kind === "soundEffect" ? model.type === "audio" && supportsAudioPurpose(model, kind === "audio" ? "speech" : kind) : model.type === (kind === "videoReview" ? "text" : kind) && (kind !== "text" || model.purpose !== "videoReview"));
 function unavailableLabel(value: string) { try { return JSON.parse(value).join(" / "); } catch { return "请重新选择"; } }
 function currentSelection() { return settings.value.modelSelection as Partial<Record<Kind, { providerId: string; modelId: string }>> | undefined; }
 

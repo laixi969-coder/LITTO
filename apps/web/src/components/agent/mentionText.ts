@@ -1,6 +1,7 @@
 import type { AgentMention } from "@toonflow/server/agent/types";
 
 export function mentionName(mention: AgentMention) {
+  if (mention.source.kind === "actor") return mention.source.roleName && mention.source.roleName !== mention.label ? mention.label + " 饰 " + mention.source.roleName : mention.label;
   return `${mention.source.kind === "asset" ? "全局素材" : mention.source.canvasName} / ${mention.label}`;
 }
 
@@ -9,6 +10,7 @@ export function mentionThumbnailProps(mention: AgentMention) {
   return {
     thumbnail: ["IMAGE", "MASK", "VIDEO"].includes(mention.dataType) && typeof value?.url === "string" && typeof value.mimeType === "string"
       ? { url: value.url, mimeType: value.mimeType } : undefined,
+    actorPortrait: mention.source.kind === "actor" && !mention.source.assetId && typeof value?.url === "string" && /^\/cloud\/media\/[\w-]+\/file\?/.test(value.url),
     globalAsset: mention.source.kind === "asset" && value?.url === mention.source.path,
   };
 }

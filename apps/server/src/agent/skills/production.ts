@@ -64,12 +64,13 @@ export async function loadModelSkillContext(cwd: string, tools: SkillTools, task
 export async function loadProductionSkillContext(cwd: string, tools: SkillTools, task: string) {
   const available = loadAgentSkills(cwd).skills;
   const explicitNames = available.filter(skill => explicitlyNamesSkill(task, skill.name)).map(skill => skill.name);
-  if (!explicitNames.length && !tools.some(tool => ["readStoryProject", "updateStoryProject", "readSceneList", "saveSceneList", "saveBreakdown", "productionSpec", "generateImage", "generateVideo", "generateShots", "nodeTools", "getCanvas"].includes(tool.name))) return "";
+  if (!explicitNames.length && !tools.some(tool => ["readStoryProject", "updateStoryProject", "readSceneList", "saveSceneList", "saveBreakdown", "productionSpec", "generateImage", "generateVideo", "generateAudio", "generateShots", "nodeTools", "getCanvas"].includes(tool.name))) return "";
   const project = await readStoryProject(cwd);
   const shortDrama = isShortDrama(project.brief);
   const commercialProject = isAdvertisingKind(project.brief.kind);
   const advertising = commercialProject || /adfilm|brandFilm|商业广告|广告|品牌片|产品片|带货|\bugc\b|探店|餐厅推广/i.test(task);
   const story = /剧情|剧本|故事|短剧|中剧|电影|story/i.test(task) || shortDrama && /集|大纲|框架|续写|改写|继续|接着/.test(task);
+  const videoSound = /配音|旁白|画外音|配乐|背景音乐|分轨|\bbgm\b|seed\s*audio\s*1\.5|voice[ -]?over|dubbing|background music/i.test(task);
   const music = /\bmv\b|musicFilm|音乐视频|音乐短片|音乐电影/i.test(task) || !advertising && !story && /歌曲|演唱|唱跳/.test(task);
   const topics = [
     { match: /人物|角色|表演|表情|眼神戏|活人感|对白|对话|演唱|唱跳|反应|演技|vlog|自拍|performance|dialogue|facial|micro.?expression/i, name: "cinema", paths: ["references/performanceDirection.md", "references/creativePreparation.md", "references/humanPerformance.md"] },
@@ -102,7 +103,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   const savedKind = project.version > 0 ? project.brief.kind : sequenceKinds.size === 1 ? [...sequenceKinds][0] : project.brief.kind;
   const cgAnimation = savedKind === "cgAnimation";
   // ACT: 先读取已保存的制作上下文再判断入口，避免“再快一点”等续作指令在专项路由前被漏掉。
-  if (!explicitNames.length && !music && !advertising && !story && !shortDrama && !cgAnimation && !selectedTopics.length && !specialties.length && !/视频|短片|漫剧|影调|改光|分镜|场景|生成|制作|继续|接着|这部作品|旅拍|婚礼|旅行|vlog|小清新|自然光|清透色彩|中式园林|月洞门|游廊|东方奇境|巨物花木|云上天宫|东方梦境|提示词|videoPromptDirector/i.test(topicText)) return "";
+  if (!explicitNames.length && !videoSound && !music && !advertising && !story && !shortDrama && !cgAnimation && !selectedTopics.length && !specialties.length && !/视频|短片|漫剧|影调|改光|分镜|场景|生成|制作|继续|接着|这部作品|旅拍|婚礼|旅行|vlog|小清新|自然光|清透色彩|中式园林|月洞门|游廊|东方奇境|巨物花木|云上天宫|东方梦境|提示词|videoPromptDirector/i.test(topicText)) return "";
   if (!canReadSkills(tools)) {
     return "## 制作技能状态\n本轮技能正文读取未开启，未自动加载制作技能；不能声称已使用。";
   }
@@ -125,9 +126,10 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
     && !imagePrompt && !scriptPrompt && !standalonePrompt
     && !/改写|重写|续写|完善故事|创作剧本|创作故事|大纲|生成|出图|制作|成片|资产|角色卡|三视图/.test(taskIntent);
   // ACT: 文字/单图专项只加载自己的方法；正式制作不预读互斥的五板块输出协议。
-  const focusedNames = explicitNames.filter(name => ["gavenDirectImagePrompts", "gavenScriptToVideo", "gavenQingluAllegory", "insight", "directorPalettes", "breakdown", "canvas"].includes(name));
+  const focusedNames = explicitNames.filter(name => ["videoSound", "gavenDirectImagePrompts", "gavenScriptToVideo", "gavenQingluAllegory", "insight", "directorPalettes", "breakdown", "canvas"].includes(name));
   const names = focusedNames.length ? [...focusedNames] : imagePrompt ? ["gavenDirectImagePrompts"] : scriptPrompt ? ["gavenScriptToVideo"]
     : storyOnly ? [primary] : storyboardOnly ? ["cinema", "continuity"] : ["workflow", primary, "cinema", "continuity", ...(standalonePrompt ? ["videoPromptDirector"] : [])];
+  if (videoSound && !names.includes("videoSound")) names.unshift("videoSound");
   if (commercialProject) {
     if (!names.includes("adfilm")) names.push("adfilm");
     if (/拆解|拆剧本|拆(?:分成|成|分)?资产|资产清单/.test(taskIntent) && !names.includes("breakdown")) names.push("breakdown");

@@ -105,6 +105,12 @@ export interface MultiShotCapability {
   research?: { query: string; urls: string[]; instruction: string };
 }
 
+export type AudioPurpose = "speech" | "music" | "soundEffect";
+
+export function supportsAudioPurpose(model: { audioTask?: unknown; audioTasks?: unknown }, purpose: AudioPurpose) {
+  return (model.audioTask ?? "speech") === purpose || (Array.isArray(model.audioTasks) && model.audioTasks.includes(purpose));
+}
+
 export interface MediaModel {
   videoTask?: "edit";
   cameraTrajectory?: boolean;
@@ -126,7 +132,10 @@ export interface MediaModel {
   voices?: { title: string; voice: string }[];
   audioParameterSchema?: Record<string, unknown>;
   speechInstructions?: boolean;
-  audioTask?: "speech" | "music" | "soundEffect";
+  audioTask?: AudioPurpose;
+  audioTasks?: AudioPurpose[];
+  audioInput?: "text" | "referenceVoice" | "video" | "mix";
+  selectedForSpeech?: boolean;
   lipSync?: boolean;
 }
 
@@ -160,6 +169,7 @@ export interface MediaGenerationRequest {
   referenceViews?: ReferenceViews;
   /** 仅由服务端整镜口型流程创建；恢复任务时按私有制作记录核验。 */
   speechSegment?: { assemblyId: string; lineIndex: number; requestId: string };
+  audioPurpose?: AudioPurpose | "narration";
   voiceLineId?: string;
   audioParameters?: Record<string, string | number | boolean>;
   purpose?: "asset" | "standalone" | "storyboard";
@@ -204,6 +214,7 @@ export interface MediaGenerationRequest {
 }
 
 export interface GeneratedMedia {
+  track?: string;
   path: string;
   mimeType: string;
   mediaType: "image" | "video" | "audio";

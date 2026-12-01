@@ -49,16 +49,20 @@ export async function assertVoiceSpeechRequest(directory: string, request: Media
   const line = project.lines.find(line => line.id === request.voiceLineId);
   const role = project.roles.find(role => role.id === line?.roleId);
   if (!line || !role || !role.name.trim() || !role.voice.trim() || line.kind === "singing" || line.sourceAudio) throw new Error("固定配音须使用已保存角色及其对白或旁白原句，已有录音不重新生成");
+  const audioPurpose = line.kind === "narration" ? "narration" : "speech";
+  if (request.audioPurpose && request.audioPurpose !== "speech" && request.audioPurpose !== audioPurpose) throw new Error("音轨用途与已保存的台词类型不一致");
   const expected = { providerId: role.providerId, modelId: role.modelId, prompt: line.text.trim(), voice: role.voice, speed: line.speed, instructions: speechInstructions(line, role) };
   // 可选字段省略时沿用已保存方案，不让调用方重新拼接角色习惯、情绪和表演。
-  request = { ...request, voice: request.voice ?? expected.voice, speed: request.speed ?? expected.speed, instructions: request.instructions?.trim() ?? expected.instructions };
+  request = { ...request, audioPurpose, voice: request.voice ?? expected.voice, speed: request.speed ?? expected.speed, instructions: request.instructions?.trim() ?? expected.instructions };
   const mismatches = (Object.keys(expected) as (keyof typeof expected)[]).filter(key => (key === "prompt" ? request.prompt.trim() : request[key]) !== expected[key]);
   if (mismatches.length) throw new Error(`配音请求字段 ${mismatches.join("、")} 与已保存方案不一致；请使用 ${JSON.stringify(expected)}。voice、speed、instructions 可省略，由服务端读取，修改方案须先保存。`);
-  if (request.audios?.length || Object.keys(request.audioParameters ?? {}).length) throw new Error("固定角色配音不能用额外音频或参数覆盖已保存方案");
+  if (request.audios?.length || request.videos?.length || Object.keys(request.audioParameters ?? {}).length) throw new Error("固定角色配音不能用额外音频或参数覆盖已保存方案");
   modelAccess("media", role.providerId, role.modelId).assert();
   const provider = await getMediaProvider(role.providerId);
   const model = provider.models.find(model => model.type === "audio" && model.id === role.modelId);
   if (!model || model.audioTask && model.audioTask !== "speech") throw new Error("角色音色必须绑定可用的语音模型，不能使用音乐或音效模型");
+  if (model.audioInput && model.audioInput !== "referenceVoice") throw new Error("该模型无法绑定固定音色，请选择支持指定音色的配音模型");
+  if (model.audioInput === "referenceVoice" && !/\.(?:wav|mp3)$/i.test(role.voice)) throw new Error("请先为角色绑定工作区中的 WAV 或 MP3 参考声音");
   if (Array.isArray(model.voices) && model.voices.length && !model.voices.some(voice => voice && typeof voice === "object" && "voice" in voice && voice.voice === role.voice)) throw new Error("角色绑定的固定音色不属于当前模型，不能静默使用默认音色");
   if (line.storySource) {
     const story = await readStoryProject(directory);
@@ -80,7 +84,10 @@ export async function saveVoiceSpeechTake(directory: string, lineId: string, sou
       const saved = await readVoiceProject(directory);
       const line = saved.project.lines.find(line => line.id === lineId);
       if (!line) throw new Error("原配音台词已移除，已生成声音保留在磁盘，不重新生成");
-      for (const file of files) {
+      const speakers = files.filter(file => file.track?.startsWith("speaker"));
+      const candidates = speakers.length ? speakers : files.filter(file => !file.track || file.track === "mixed");
+      if (!candidates.length) throw new Error("供应商只返回了配乐或音效分轨，没有可登记的配音");
+      for (const file of candidates) {
         if (file.mediaType !== "audio") throw new Error("配音结果不是音频，不能记录为角色配音");
         if (line.takes.some(take => take.audio.path === file.path)) continue;
         line.takes.push({ id: crypto.randomUUID(), audio: { path: file.path, mimeType: file.mimeType }, sourceKey, syncRequests: [], videos: [] });

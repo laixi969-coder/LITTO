@@ -1,4 +1,4 @@
-import type { QuestionContext } from "@toonflow/tools-scaffold/runtime";
+import { supportsAudioPurpose, type QuestionContext } from "@toonflow/tools-scaffold/runtime";
 import { cloud } from "@/lib/cloud";
 import { currentTenant } from "@/utils/tenant";
 import { workspaceProject } from "@/utils/media/jobs";
@@ -15,7 +15,7 @@ async function requestModelDecision(toolCallId: string, input: { data: Record<st
   const tenant = currentTenant();
   if (tenant) cloud()!.requireModelAccess(tenant.userId);
   const available = await listMediaModels(true);
-  const matchesKind = (model: (typeof available)[number]) => data.kind === "music" || data.kind === "soundEffect" ? model.type === "audio" && model.audioTask === data.kind : model.type === data.kind && (data.kind !== "audio" || !model.audioTask || model.audioTask === "speech");
+  const matchesKind = (model: (typeof available)[number]) => data.kind === "music" || data.kind === "soundEffect" ? model.type === "audio" && supportsAudioPurpose(model, data.kind) : model.type === data.kind && (data.kind !== "audio" || !model.audioTask || model.audioTask === "speech");
   const requested = available.find(model => matchesKind(model) && model.providerId === data.providerId && model.modelId === data.modelId);
   if (requested?.lipSync) return {
     title: "口型模型使用独立配音方案", applied: false,

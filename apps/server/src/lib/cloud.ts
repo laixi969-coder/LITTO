@@ -1,5 +1,5 @@
 import type { Express, NextFunction, Request, Response } from "express";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { rm, readdirSync, lstatSync } from "@toonflow/file";
 import { error } from "@/lib/responseFormat";
 import { authEnabled, tenantDir, tenantStore, type Tenant } from "@/utils/tenant";
@@ -17,7 +17,8 @@ export const cloud = () => embed;
 const activeRequests = new Map<string, number>();
 
 export async function mountCloud(app: Express) {
-  if (!authEnabled()) return;
+  const localDirectory = !authEnabled() ? resolve(process.env.TOONFLOW_DATA_DIR!, "localProduction") : undefined;
+  if (localDirectory) process.env.MILIMILI_LOCAL_PRODUCTION_DIR = localDirectory;
   // The cloud keeps its own data under data/cloud unless told otherwise.
   // 宁可启动失败也不能静默连到 cwd 下的空库：数据目录缺失会让所有账号"消失"，表现为密码不对。
   if (!process.env.MILIMILI_DATA_DIR) {
@@ -53,6 +54,30 @@ export async function mountCloud(app: Express) {
     return bytes(tenantDir(workspaceId));
   });
   embed.initCloud();
+  if (localDirectory) {
+    const session = () => embed!.localProductionSession(localDirectory);
+    const tenant = tenantFromAuth(session().auth);
+    const listen = embed.localProductionListener(() => session().token);
+    app.use("/api", (req, _res, next) => {
+      if (/^\/(?:autoFilm\/|agent(?:\/|$)|story\/|ai\/media\/|workspaces\/check\/?$|casting\/)/.test(req.path)) return tenantStore.run(tenant, next);
+      next();
+    });
+    // 本机项目的选角、素材与剪辑使用独立工作区；仅挂载这些界面需要的领域接口。
+    const reads = /^\/(?:library\/assets|projects\/[\w-]+\/(?:assetImages|assets|references|shots|sequences|world|looks)|sequences\/[\w-]+\/(?:edit|adDirection|renders)|generations|(?:assets|shots)\/[\w-]+|media\/[\w-]+(?:\/file)?)$/;
+    const writes = {
+      POST: /^\/(?:library\/characters|library\/assets\/[\w-]+\/publish|projects\/[\w-]+\/(?:library\/import\/[\w-]+|references|assets)|sequences\/[\w-]+\/edit\/(?:ops|undo|redo)|media|assets\/[\w-]+\/(?:versions|approve))$/,
+      PUT: /^\/library\/assets\/[\w-]+\/(?:casting|favorite)$/,
+      PATCH: /^\/shots\/[\w-]+$/,
+    };
+    app.use("/cloud", (req, res) => {
+      const read = req.method === "GET" || req.method === "HEAD";
+      const allowed = read ? reads : writes[req.method as keyof typeof writes];
+      if (!allowed?.test(req.path)) return res.sendStatus(404);
+      if (!read && req.get("x-milimili-csrf") !== "1") return res.sendStatus(403);
+      void listen(req, res);
+    });
+    return;
+  }
   // Hono handler expects a raw request stream: mount before any body parser.
   app.use("/cloud", (req, res) => void embed!.cloudRequestListener(req, res));
 }

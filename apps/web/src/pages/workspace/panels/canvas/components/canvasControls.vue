@@ -12,7 +12,7 @@
       <div class="canvasControls">
         <el-button text aria-label="查找与导航" @click="emit('search')">查找</el-button>
         <el-button text aria-label="选区工作流" @click="emit('workflow')">工作流</el-button>
-        <el-button class="castingButton" text aria-label="画布选角色" @click="emit('casting')"><icon-users :size="17" />选角色</el-button>
+        <el-button class="castingButton" text aria-label="画布选演员" @click="emit('casting')"><icon-users :size="17" />选演员</el-button>
         <el-tooltip :showArrow="false" :content="assetsVisible ? '关闭素材库' : '打开素材库'" placement="top" :hideAfter="0" :enterable="false" :triggerKeys="[]">
           <el-button
             class="toolButton"

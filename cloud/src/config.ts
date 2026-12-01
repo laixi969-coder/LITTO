@@ -6,7 +6,10 @@ declare const miliMiliShareBuild: boolean;
 export const superAdminEmail = typeof miliMiliShareBuild !== "undefined" && miliMiliShareBuild ? "" : "66445039@qq.com";
 export const isDesktopMac = () => process.platform === "darwin" && process.env.toonflowDesktop === "1";
 export const isShareDesktop = () => isDesktopMac() && process.env.miliMiliShare === "1";
-const dataDir = resolve(process.env.MILIMILI_DATA_DIR ?? join(process.cwd(), "data"));
+const localDirectory = process.env.TOONFLOW_DATA_DIR && resolve(process.env.TOONFLOW_DATA_DIR, "localProduction");
+export const localProductionDirectory = process.env.MILIMILI_AUTH === "off" && process.env.MILIMILI_LOCAL_PRODUCTION_DIR === localDirectory ? localDirectory : undefined;
+export const usesPlatformMediaBilling = () => !isShareDesktop() && !localProductionDirectory;
+const dataDir = localProductionDirectory ?? resolve(process.env.MILIMILI_DATA_DIR ?? join(process.cwd(), "data"));
 mkdirSync(dataDir, { recursive: true });
 
 // 已有密钥只读取；并发首次启动只能有一个创建者，不能覆盖另一进程使用的密钥。
@@ -29,7 +32,7 @@ export const config = {
     dataDir,
     production: process.env.NODE_ENV === "production",
     port: Number(process.env.PORT ?? 8787),
-    dbFile: process.env.MILIMILI_DB ?? join(dataDir, "milimili.db"),
+    dbFile: localProductionDirectory ? join(dataDir, "production.db") : process.env.MILIMILI_DB ?? join(dataDir, "milimili.db"),
     mediaDir: join(dataDir, "media"),
     masterKey: masterKey(),
     adminEmails: isShareDesktop() ? [] : (process.env.MILIMILI_ADMIN_EMAILS ?? (isDesktopMac() ? superAdminEmail : "admin@milimili.local")).split(",").map((s) => s.trim().toLowerCase()),

@@ -7,7 +7,7 @@ import { photographicVisualBrief, stylizedVisualBrief } from "@toonflow/tool-med
 import type { ProviderTask } from "@toonflow/providers";
 import type { GenRequest, GenResult } from "@/lib/cloud";
 import { cloud } from "@/lib/cloud";
-import { currentTenant, tenantStore } from "@/utils/tenant";
+import { authEnabled, currentTenant, tenantStore } from "@/utils/tenant";
 import { resolveWorkspaceDirectory } from "@/utils/workspace";
 import { resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { assertPromptPolicy, compileShotSpec, generateMediaDirect, listMediaModels, readReference, validateCameraRequest, withPhotographicBaseline, withHumanPerformance, prepareVisualModifiers, prepareVideoStoryboard } from "@/utils/media/generation";
@@ -214,7 +214,9 @@ export async function executeMediaJob(input: GenRequest): Promise<GenResult> {
   return tenantStore.run(
     { userId: member.id, email: member.email, isAdmin: !!member.is_admin, role: member.role, workspaceId: context.workspaceId },
     async () => {
-      const directory = await resolveWorkspaceDirectory(String(input.params.directory));
+      const linked = api.dbGet("SELECT directory FROM workspace_project_links WHERE workspace_id=? AND project_id=?", context.workspaceId, context.projectId);
+      const local = !authEnabled() && linked?.directory === input.params.directory;
+      const directory = await resolveWorkspaceDirectory(String(input.params.directory), local);
       if (workspaceProject(directory, false) !== context.projectId) throw new Error("工作目录与项目不匹配");
       const request = { ...input.params.request as MediaGenerationRequest };
       const recovery = input.params.remoteTask as ProviderTask | undefined;

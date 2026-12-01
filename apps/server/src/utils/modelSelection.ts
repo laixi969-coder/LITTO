@@ -1,6 +1,6 @@
 import { z } from "zod";
 import conf from "@/utils/conf";
-import type { MediaGenerationRequest } from "@toonflow/tools-scaffold/runtime";
+import { supportsAudioPurpose, type MediaGenerationRequest } from "@toonflow/tools-scaffold/runtime";
 import { cloud } from "@/lib/cloud";
 import { currentTenant } from "@/utils/tenant";
 
@@ -66,7 +66,9 @@ export async function assertMediaModelSelection(kind: "image" | "video" | "audio
   if (kind === "audio") {
     const { listMediaModels } = await import("@/utils/media/generation");
     const model = (await listMediaModels(true)).find(item => item.type === "audio" && item.providerId === request.providerId && item.modelId === request.modelId);
-    const audioKind = model?.audioTask === "music" ? "music" : model?.audioTask === "soundEffect" ? "soundEffect" : "audio";
+    if (request.audioPurpose && model && !supportsAudioPurpose(model, request.audioPurpose === "narration" ? "speech" : request.audioPurpose)) throw new Error("所选声音模型不支持本次音轨用途");
+    const purpose = request.audioPurpose ?? model?.audioTask;
+    const audioKind = purpose === "music" ? "music" : purpose === "soundEffect" ? "soundEffect" : "audio";
     // 旧项目只有 audio 默认项时保留原模型的行为，不将其他任务自动切换到它。
     const selectionKind = audioKind !== "audio" && !selectedModel(audioKind) && isSelectedModel("audio", request.providerId, request.modelId) ? "audio" : audioKind;
     assertModelSelection(selectionKind, request.providerId, request.modelId);

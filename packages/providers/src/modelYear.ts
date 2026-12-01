@@ -1,6 +1,7 @@
 // 仅收录已核实在 2026 年及以后首次发布的模型；目录创建时间不等于模型发布日期。
 // 新模型须核实发布日期后扩展此列表，否则保持隐藏。
 const verifiedModels = [
+  /^bytedance\/seed-audio-1\.5\/(?:text-to-audio|voice-clone|video-to-audio|audio-separate)$/,
   /^nanoBanana2(?:Economy|Lite|LiteEconomy)?$/,
   /^seedance20$/,
   /^(?:Qwen\/)?Qwen3[-_]TTS(?:[-_].*)?$/i,

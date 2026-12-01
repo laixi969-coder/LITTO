@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { guardedFetch } from "@/utils/ssrf";
 import { t, translateMessage } from "@/lib/i18n";
 import { mkdir, readFile, realpath, stat, unlink } from "@toonflow/file";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { mediaProviders, type Provider, type ProviderTask, type ProviderTools } from "@toonflow/providers";
 import { isModelFrom2026 } from "@toonflow/providers/modelYear";
 import { matchesAspect } from "@toonflow/providers/aspect";
@@ -18,7 +18,7 @@ import { blockingLine } from "@/utils/media/blocking";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { applyMediaQuality, readMediaAspect } from "@/utils/media/quality";
 import { characterPerformanceDirection, photographicVisualBrief, skinFinishes, videoMotionTiming, type SkinFinish } from "@toonflow/tool-media-generation/runtime";
-import { validateSpeechInputs } from "@/utils/media/lipSync";
+import { probeMedia, validateSpeechInputs } from "@/utils/media/lipSync";
 import { inspectVideoPrompt, isDirectorPrompt, isStylizedPrompt, positivePromptText } from "@/utils/media/videoPrompt";
 import { autoFilmScope } from "@/utils/autoFilm/scope";
 import { readMultiShotCapabilities, assertMultiShotCapability } from "@/utils/media/shotCapabilities";
@@ -115,8 +115,9 @@ export async function listMediaModels(all = false): Promise<MediaModel[]> {
   return installedProviders.flatMap(provider => provider.models.flatMap(model => {
     if (provider.loadError || !isModelFrom2026(model.id) || modelAccess("media", provider.id, model.id).reason()) return [];
     if (model.type !== "image" && model.type !== "video" && model.type !== "audio") return [];
+    const audioTasks = Array.isArray(model.audioTasks) ? model.audioTasks.filter((task): task is "speech" | "music" | "soundEffect" => task === "speech" || task === "music" || task === "soundEffect") : undefined;
     const selectionKind = model.type === "audio" && model.audioTask === "music" ? "music" : model.type === "audio" && model.audioTask === "soundEffect" ? "soundEffect" : model.type;
-    if (!all && !isSelectedModel(selectionKind, provider.id, model.id) && !(model.type === "audio" && isSelectedModel("audio", provider.id, model.id))) return [];
+    if (!all && !isSelectedModel(selectionKind, provider.id, model.id) && !audioTasks?.some(purpose => isSelectedModel(purpose === "speech" ? "audio" : purpose, provider.id, model.id)) && !(model.type === "audio" && isSelectedModel("audio", provider.id, model.id))) return [];
     const builtIn = (mediaProviders as readonly Provider[]).find(item => item.id === provider.id)?.models.find(item => item.id === model.id);
     const input = record(record(model.inputSchema).properties);
     return [{
@@ -127,7 +128,7 @@ export async function listMediaModels(all = false): Promise<MediaModel[]> {
         videoRatios: mediaOptions(model.videoRatios ?? record(input.aspect_ratio ?? input.ratio).enum ?? builtIn?.videoRatios, /^[1-9]\d{0,3}:[1-9]\d{0,3}$/),
         multiShotCapabilities: readMultiShotCapabilities(provider, model, record(configurations[provider.id]).baseUrl),
       } : {}),
-      ...(model.type === "audio" ? { voices: model.voices, audioTask: model.audioTask, audioParameterSchema: record(model.inputSchema).properties } : {}),
+      ...(model.type === "audio" ? { voices: model.voices, audioTask: model.audioTask, audioTasks, audioInput: model.audioInput, selectedForSpeech: isSelectedModel("audio", provider.id, model.id), audioParameterSchema: record(model.inputSchema).properties } : {}),
       ...(model.type === "image" ? {
         imageSizes: mediaOptions(Array.isArray(model.imageSizes) ? model.imageSizes : builtIn?.imageSizes, /^[^\u0000-\u001f\u007f]+$/),
         imageRatios: mediaOptions(Array.isArray(model.imageRatios) ? model.imageRatios : builtIn?.imageRatios, /^[1-9]\d{0,3}:[1-9]\d{0,3}$/),
@@ -311,6 +312,10 @@ export function withPhotographicBaseline(prompt: string, skinFinish?: SkinFinish
  * 入队前也调用一次——排在队列里执行时才失败，用户看到的是「提交成功然后红了一片」，说不清哪一步错了。
  */
 export function assertPromptPolicy(request: MediaGenerationRequest, mediaType: "image" | "video" | "audio", compiledInputs: { sent: boolean; mediaId: string | null; role: string }[] = []) {
+  if (mediaType === "audio") {
+    const seedAudio = request.providerId === "atlasCloud" && request.modelId.startsWith("bytedance/seed-audio-1.5/");
+    if (request.videos?.length && (!seedAudio || !request.modelId.endsWith("/video-to-audio"))) invalid("当前音频模型不支持参考视频");
+  }
   if (mediaType === "video" && request.providerId === "atlasCloud" && request.modelId === "minimax/h3-developer/reference-to-video" && request.seed !== undefined) invalid("Atlas H3 图片参考模式不支持指定随机种子，请清空后提交");
   if (mediaType === "video" && request.providerId === "tencentWand" && request.modelId === "kling-video-v3") {
     const directorPrompt = isDirectorPrompt(request.prompt);
@@ -443,10 +448,30 @@ async function generateMediaUnrecorded(
     return referenceReads.get(key)!;
   };
   const references = (items: MediaReference[] | undefined, type: string) => !recovery && items ? Promise.all(items.map(item => reference(item, type))) : undefined;
+  const fixedReference = mediaType === "audio" && request.voiceLineId && model.audioInput === "referenceVoice" && request.voice;
+  const referenceAudios = fixedReference ? [{ path: fixedReference, mimeType: fixedReference.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg" }] : request.audios;
+  if (!recovery && mediaType === "audio" && request.providerId === "atlasCloud" && model.audioInput && (referenceAudios?.length || request.videos?.length)) {
+    const ffmpeg = await createWorkspaceFfmpeg(directory, signal);
+    for (const item of referenceAudios ?? []) {
+      const data = await probeMedia(ffmpeg, item.path), seconds = Number(data.format.duration);
+      const maxSeconds = model.audioInput === "mix" ? 360 : 30;
+      if (!data.streams.some(stream => stream.codec_type === "audio") || !Number.isFinite(seconds) || seconds < 2 || seconds > maxSeconds)
+        invalid(`声音参考「${item.path}」须有 2–${maxSeconds} 秒可解码音频`);
+    }
+    for (const item of request.videos ?? []) {
+      const data = await probeMedia(ffmpeg, item.path), video = data.streams.find(stream => stream.codec_type === "video");
+      const seconds = Number(video?.duration ?? data.format.duration);
+      const [num, den = 1] = String(video?.avg_frame_rate).split("/").map(Number);
+      const fps = Number(num) / den;
+      const w = Number(video?.width), h = Number(video?.height);
+      if (!w || !h || !Number.isFinite(seconds) || seconds < 4 || seconds > 360 || !Number.isFinite(fps) || fps < 12 || fps > 60 || Math.min(w, h) > 1080 || w / h < 0.4 || w / h > 2.5)
+        invalid("按视频配声需要 4–360 秒、最高 1080p、12–60 fps、宽高比 0.4–2.5 的视频");
+    }
+  }
   const [images, videos, audios, firstFrame, lastFrame] = await Promise.all([
     references(request.images, "image"),
-    mediaType === "video" ? references(request.videos, "video") : undefined,
-    mediaType !== "image" ? references(request.audios, "audio") : undefined,
+    mediaType !== "image" ? references(request.videos, "video") : undefined,
+    mediaType !== "image" ? references(referenceAudios, "audio") : undefined,
     !recovery && mediaType === "video" && request.firstFrame ? reference(request.firstFrame, "image") : undefined,
     !recovery && mediaType === "video" && request.lastFrame ? reference(request.lastFrame, "image") : undefined,
   ]);
@@ -468,8 +493,9 @@ async function generateMediaUnrecorded(
     }
     return mediaType === "audio"
     ? await provider.generateAudio!({
-      model: request.modelId, text: request.prompt, audios, audioParameters: request.audioParameters,
-      voice: request.voice, instructions: request.instructions, speed: request.speed, volume: request.volume, format: request.format, sampleRate: request.sampleRate,
+      model: request.modelId, text: fixedReference ? ["使用参考音频1的音色。只朗读下列台词一次。", request.instructions, JSON.stringify(request.prompt)].filter(Boolean).join("\n") : request.prompt,
+      audios, videos, audioParameters: request.audioParameters,
+      voice: fixedReference ? undefined : request.voice, instructions: fixedReference ? undefined : request.instructions, speed: request.speed, volume: request.volume, format: request.format, sampleRate: request.sampleRate,
     })
     : mediaType === "image"
     ? await provider.generateImage!({ model: request.modelId, prompt, negativePrompt: request.negativePrompt, seed: request.seed, images, ratio: request.ratio, size: request.size, quality: request.quality })
@@ -507,7 +533,8 @@ async function generateMediaUnrecorded(
       const release = lockWorkspaceFiles([output.path]);
       try {
         await mkdir(output.path, { recursive: true });
-        const file = join(outputDirectory, `${mediaType}${execution ? `${execution.jobId.toLowerCase()}${index}` : crypto.randomUUID()}.${mediaExtensions[mimeType]}`);
+        const track = typeof asset.track === "string" && /^(?:mixed|bgm|sfx|speaker(?:_[\p{L}\p{N}_-]{1,40})?)$/u.test(asset.track) ? asset.track : undefined;
+        const file = join(outputDirectory, `${mediaType}${execution ? `${execution.jobId.toLowerCase()}${index}` : crypto.randomUUID()}${track ? "_" + track : ""}.${mediaExtensions[mimeType]}`);
         const { path } = await resolveWorkspacePath(directory, file);
         signal?.throwIfAborted();
         await writeWorkspaceFile(path, bytes, true).catch(async (error: NodeJS.ErrnoException) => {
@@ -536,7 +563,7 @@ async function generateMediaUnrecorded(
             } finally { signal?.removeEventListener("abort", cancel); }
           }
         }
-        const fileResult: GeneratedMedia = { path: relative(directory, deliveredPath).replace(/\\/g, "/"), mimeType, mediaType };
+        const fileResult: GeneratedMedia = { path: relative(directory, deliveredPath).replace(/\\/g, "/"), mimeType, mediaType, ...(track ? { track } : {}) };
         if (mediaType === "audio") {
           try {
             const ffmpeg = await createWorkspaceFfmpeg(directory, signal);
@@ -554,7 +581,8 @@ async function generateMediaUnrecorded(
           const api = cloud(), tenant = currentTenant();
           const projectId = api && tenant ? workspaceProject(directory, false) : undefined;
           // 服务端记录真实生成用途；同字节配音不能重命名为 music/sfx 逃过对白校验。
-          if (api && tenant && projectId) await api.importWorkspaceAudio(api.scoped(tenant.workspaceId), projectId, Buffer.from(bytes), model.audioTask === "music" ? "music" : model.audioTask === "soundEffect" ? "sfx" : "speech");
+          const purpose = track === "bgm" ? "music" : track === "sfx" ? "soundEffect" : track?.startsWith("speaker") && request.audioPurpose !== "narration" ? "speech" : request.audioPurpose ?? model.audioTask;
+          if (api && tenant && projectId) await api.importWorkspaceAudio(api.scoped(tenant.workspaceId), projectId, Buffer.from(bytes), purpose === "music" || purpose === "narration" ? purpose : purpose === "soundEffect" ? "sfx" : "speech", basename(fileResult.path), !!request.voiceLineId && request.audioPurpose === "narration");
         }
         result.push(fileResult);
       } finally { release(); }
@@ -692,7 +720,7 @@ export async function generateMediaDirect(
 /** Agent tools keep their awaitable contract; the actual generation is owned by the persistent worker. */
 export async function generateMedia(cwd: string, mediaType: "image" | "video" | "audio", request: MediaGenerationRequest, signal?: AbortSignal, onProgress?: (message: string) => void): Promise<GeneratedMedia[]> {
   const { cloud } = await import("@/lib/cloud");
-  const { currentTenant } = await import("@/utils/tenant");
+  const { currentTenant, authEnabled } = await import("@/utils/tenant");
   const requestId = request.speechSegment?.requestId ?? crypto.randomUUID();
   const tenant = currentTenant(), api = cloud();
   const receipt = request.speechSegment && tenant && api?.dbGet("SELECT response FROM idempotency_keys WHERE workspace_id=? AND key=?", tenant.workspaceId, `workspaceMedia:${requestId}`);
@@ -706,7 +734,7 @@ export async function generateMedia(cwd: string, mediaType: "image" | "video" | 
     }
   }
   if (request.localRepair && (!api || !currentTenant() || mediaType !== "image" || !request.shotId)) invalid("关键帧精修须使用已连接项目的图像镜头，不能退化成独立文生图");
-  if (!api || !currentTenant() || mediaType === "audio") {
+  if (!api || !tenant || mediaType === "audio" || (!authEnabled() && !automatic && !request.shotId)) {
     if (mediaType !== "audio") {
       const model = (await listMediaModels()).find(model => model.type === mediaType && model.providerId === request.providerId && model.modelId === request.modelId);
       if (!model) invalid("所选媒体模型不存在或类型不匹配");

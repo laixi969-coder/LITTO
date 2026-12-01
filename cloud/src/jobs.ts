@@ -7,7 +7,7 @@ import { route, resolvePolicy } from "./providers/router.ts";
 import type { GenRequest, GenResult } from "./providers/adapter.ts";
 import { saveMedia, storage } from "./storage.ts";
 import { bad, conflict, j, log, now, sha256, sleep, ulid } from "./util.ts";
-import { config, isShareDesktop } from "./config.ts";
+import { config, usesPlatformMediaBilling } from "./config.ts";
 import { onJobSucceeded } from "./domain/lifecycle.ts";
 import { inc, observe } from "./metrics.ts";
 import { assertSpeechPlan } from "./domain/speechPlanning.ts";
@@ -75,7 +75,7 @@ export function enqueue(spec: JobSpec) {
     const canvasTest = spec.canvasTest === true;
     if (canvasTest && !(prov.id === "workspaceMedia" && spec.kind === "video" && spec.projectId && !spec.targetType && est.usd === null
         && modelPermissions(spec.createdBy).canManage && pricingParams.purpose === "standalone" && pricingParams.images?.length)) throw bad("仅模型管理员可对未定价的独立参考图视频进行画布试生成");
-    if (prov.id === "workspaceMedia" && !canvasTest && !isShareDesktop() && (!setting("billingEnabled", false) || est.usd === null || !Number.isFinite(est.usd) || est.usd <= 0 || !Number.isFinite(est.credits) || est.credits <= 0)) throw bad("共享媒体模型须先由管理员开启积分计费并配置有效单价，未提交生成");
+    if (prov.id === "workspaceMedia" && !canvasTest && usesPlatformMediaBilling() && (!setting("billingEnabled", false) || est.usd === null || !Number.isFinite(est.usd) || est.usd <= 0 || !Number.isFinite(est.credits) || est.credits <= 0)) throw bad("共享媒体模型须先由管理员开启积分计费并配置有效单价，未提交生成");
     const id = ulid();
     const retry = JSON.parse(prov.retry_policy);
     const seed = spec.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -224,7 +224,7 @@ async function execute(jobId: string) {
         if (adapter.requiresKey && !cred) throw Object.assign(new Error("no credential for provider"), { retryable: false });
         const apiKey = cred ? secretOf(cred) : undefined;
         const p = job.parameters ?? {};
-        if (job.providerId === "workspaceMedia" && !isShareDesktop() && !p.canvasTest && !p.remoteTask && !(job.held > 0)) throw Object.assign(bad("此任务没有预占生成额度，请配置计费后重新创建"), { retryable: false, fallbackAllowed: false });
+        if (job.providerId === "workspaceMedia" && usesPlatformMediaBilling() && !p.canvasTest && !p.remoteTask && !(job.held > 0)) throw Object.assign(bad("此任务没有预占生成额度，请配置计费后重新创建"), { retryable: false, fallbackAllowed: false });
         let narrativeUnchanged: (() => Promise<void>) | undefined;
         if (job.projectId && (job.kind === "video" || job.targetType === "shot") && !raw.provider_task_id && (!p.remoteTask || ["failed", "rejected"].includes(p.remoteTask.status))) {
             try {

@@ -10,7 +10,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 
-const props = defineProps<{ thumbnail?: { url: string; mimeType: string }; directory?: string; globalAsset?: boolean }>();
+const props = defineProps<{ thumbnail?: { url: string; mimeType: string }; directory?: string; globalAsset?: boolean; actorPortrait?: boolean }>();
 const element = ref<HTMLElement>();
 const inView = ref(false);
 const previewUrl = ref("");
@@ -23,10 +23,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => observer?.disconnect());
 
-watch([inView, () => props.thumbnail?.url, () => props.thumbnail?.mimeType, () => props.directory, () => props.globalAsset], async ([visible, path, mimeType, directory, globalAsset], _old, onCleanup) => {
+watch([inView, () => props.thumbnail?.url, () => props.thumbnail?.mimeType, () => props.directory, () => props.globalAsset, () => props.actorPortrait], async ([visible, path, mimeType, directory, globalAsset, actorPortrait], _old, onCleanup) => {
   previewUrl.value = "";
   failed.value = false;
   if (!visible || !path) return;
+  if (actorPortrait && /^\/cloud\/media\/[\w-]+\/file\?/.test(path)) { previewUrl.value = path; return; }
   if (globalAsset) {
     previewUrl.value = `/api/assets/read?path=${encodeURIComponent(path)}`;
     return;

@@ -13,9 +13,10 @@
     @contextmenu.stop
     @keydown.stop>
     <div class="toolbarActions">
-      <el-button text :icon="IconCopyPlus" :disabled="busy || disabled" @click="operate('duplicate')">创建副本</el-button>
-      <el-button text :icon="IconBoxMultiple" :disabled="busy || disabled" @click="operate('group')">打组</el-button>
-      <el-button text :icon="IconDeselect" :disabled="busy || disabled || !hasGroup" @click="operate('ungroup')">解组</el-button>
+      <el-button v-if="castingNode" text :icon="IconUsers" :disabled="disabled || busy" @click="emit('casting')">出镜角色</el-button>
+      <el-button v-if="selectionActions" text :icon="IconCopyPlus" :disabled="busy || disabled" @click="operate('duplicate')">创建副本</el-button>
+      <el-button v-if="selectionActions" text :icon="IconBoxMultiple" :disabled="busy || disabled" @click="operate('group')">打组</el-button>
+      <el-button v-if="selectionActions" text :icon="IconDeselect" :disabled="busy || disabled || !hasGroup" @click="operate('ungroup')">解组</el-button>
     </div>
   </el-card>
 </template>
@@ -24,7 +25,7 @@
 import { computed, inject, nextTick, onScopeDispose, ref, watch, type Ref } from "vue";
 import { getRectOfNodes, useVueFlow, type GraphNode, type Node, type XYPosition } from "@vue-flow/core";
 import { ElButton, ElCard, ElMessage } from "element-plus";
-import { IconCopyPlus, IconBoxMultiple, IconDeselect } from "@tabler/icons-vue";
+import { IconCopyPlus, IconBoxMultiple, IconDeselect, IconUsers } from "@tabler/icons-vue";
 import { useNodeEvent } from "@toonflow/nodes-scaffold/nodeEvent";
 import { finishGroupDrag, getSelectionRoots, getSelectionTree, groupCanvasNodes, remapNodeReferences } from "../selectionNodes";
 
@@ -32,7 +33,9 @@ const props = defineProps<{
   batchHistory: (action: () => Promise<void>) => Promise<void>;
   getSignal: () => AbortSignal;
   disabled?: boolean;
+  castingEnabled?: boolean;
 }>();
+const emit = defineEmits<{ casting: [] }>();
 const flow = useVueFlow();
 const busy = ref(false);
 const toolbar = ref<InstanceType<typeof ElCard>>();
@@ -60,8 +63,16 @@ watch([toolbar, topActions], ([value, actions]) => {
 });
 onScopeDispose(() => resizeObserver.disconnect());
 const hasGroup = computed(() => flow.getSelectedNodes.value.some(node => node.type === "canvasGroup"));
+const selectionActions = computed(() => flow.nodesSelectionActive.value || hasGroup.value);
+const castingNode = computed(() => {
+  const [node] = flow.getSelectedNodes.value;
+  if (!props.castingEnabled || flow.getSelectedNodes.value.length !== 1 || !node) return false;
+  if (node.type === "remote-imageGenerationNode") return true;
+  if (node.type !== "remote-videoGenerationNode") return false;
+  return !!node.data.production?.shotId || flow.edges.value.filter(edge => edge.target === node.id && edge.targetHandle === "in" && flow.findNode(edge.source)?.type === "remote-imageGenerationNode").length === 1;
+});
 const visible = computed(() => !props.disabled && !flow.userSelectionActive.value && flow.getSelectedNodes.value.length > 0
-  && (flow.nodesSelectionActive.value || hasGroup.value));
+  && (selectionActions.value || castingNode.value));
 const toolbarStyle = computed(() => {
   const bounds = getRectOfNodes(flow.getSelectedNodes.value);
   const { x, y, zoom } = flow.viewport.value;

@@ -54,9 +54,10 @@
         </div>
         <input ref="scriptInput" class="fileInput" type="file" accept=".txt,.md" @change="loadScript" />
         <input ref="imageInput" class="fileInput" type="file" multiple accept="image/png,image/jpeg,image/webp" @change="addImages" />
+        <castSelector v-model="cast" @update:modelValue="castEdited = true" :disabled="busy || loading" @busy="castingBusy = $event" />
         <ul v-if="images.length" class="referenceList"><li v-for="(file, index) in images" :key="index"><span>{{ file.name }}</span><el-button text :disabled="busy" :aria-label="`移除角色图 ${file.name}`" @click="images.splice(index, 1)">移除</el-button></li></ul>
         <p class="limits">按已配置模型计费。AI 自动决定全部制作选项；每个目标最多尝试 3 次，每个任务最多 120 次媒体生成，每次运行最长 6 小时。失败后保留素材，续跑沿用剩余额度。</p>
-        <el-button type="primary" nativeType="submit" :disabled="!script.trim() || loading" :loading="busy">{{ task ? '启动新的自动成片' : '启动自动成片' }}</el-button>
+        <el-button type="primary" nativeType="submit" :disabled="!script.trim() || loading || castingBusy" :loading="busy">{{ task ? '启动新的自动成片' : '启动自动成片' }}</el-button>
       </form>
     </div>
   </aside>
@@ -67,6 +68,10 @@ import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from "vue"
 import { IconGripVertical, IconMaximize, IconMinus, IconX } from "@tabler/icons-vue";
 import axios from "axios";
 import type { AutoFilmTask } from "@toonflow/server/autoFilm";
+import castSelector from "@/components/castSelector.vue";
+import type { StoryProject } from "@toonflow/tool-scene-list/storyProject";
+import { cloudRequest } from "@/lib/session";
+import type { CharacterSelection, LibraryCharacter } from "@/lib/characterAssets";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { registerApiLanguage } from "@/lib/i18n";
 
@@ -90,6 +95,8 @@ const client = axios.create({ baseURL: "/api/autoFilm", headers: { "x-toonflow-w
 registerApiLanguage(client);
 const script = ref("");
 const images = ref<File[]>([]);
+const cast = ref<CharacterSelection[]>([]);
+const castingBusy = ref(false);
 const handoffStory = ref("");
 const handoffSequence = ref("");
 const handoffSequences = ref<{ id: string; name: string; shots: number }[]>([]);
@@ -106,6 +113,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
 let revision = 0;
 let panelRevision = 0;
+const castEdited = ref(false);
 
 function boundPosition(left: number, top: number) {
   return { left: Math.max(16, Math.min(left, viewport.width - windowWidth.value - 16)), top: Math.max(16, Math.min(top, viewport.height - Math.min(windowHeight.value, maxHeight.value) - 16)) };
@@ -150,6 +158,10 @@ function resizeViewport() {
 
 watch(panel, element => { resizeObserver.disconnect(); if (element) resizeObserver.observe(element); });
 watch(collapsed, stopMove);
+function refreshProjectCast() {
+  if (visible.value && !busy.value && !castEdited.value && !props.handoffSession && task.value?.status !== "running") void loadPanel();
+}
+window.addEventListener("milimiliProjectCastUpdated", refreshProjectCast);
 window.addEventListener("resize", resizeViewport);
 
 function message(cause: unknown) {
@@ -184,6 +196,18 @@ async function loadPanel() {
   handoffSequence.value = "";
   await refresh();
   if (disposed || current !== panelRevision || !visible.value) return;
+  if (!error.value && !session && !castEdited.value && task.value?.status !== "running") {
+    try {
+      const { data } = await client.get<{ data: StoryProject }>("/api/story/get", { baseURL: "", params: { directory: props.directory } });
+      const actors = data.data.brief.cast ?? [];
+      const library = actors.length ? await cloudRequest<LibraryCharacter[]>("/library/assets?type=Character&limit=500") : [];
+      if (disposed || current !== panelRevision || !visible.value) return;
+      cast.value = actors.map(actor => {
+        const photo = library.find(item => item.id === actor.libraryId)?.media?.url;
+        return { ...actor, imageUrl: photo?.startsWith("/") ? "/cloud" + photo : photo || "" };
+      });
+    } catch (cause) { if (!disposed && current === panelRevision) error.value = message(cause); }
+  }
   if (!error.value && session && task.value?.status !== "running") {
     try {
       const { data } = await client.get<{ data: { story: string; sequences: typeof handoffSequences.value } }>("/handoff", { params: { directory: props.directory } });
@@ -227,7 +251,7 @@ function addImages(event: Event) {
 }
 
 async function start() {
-  if (busy.value || loading.value || !script.value.trim()) return;
+  if (busy.value || loading.value || castingBusy.value || !script.value.trim()) return;
   busy.value = true;
   error.value = "";
   const directory = props.directory, content = script.value, selected = [...images.value];
@@ -244,8 +268,8 @@ async function start() {
         references.push({ name: file.name.slice(0, 200), path });
       }
     }
-    const { data } = await client.post<{ data: AutoFilmTask }>("/start", { directory, script: content, references });
-    if (!disposed && directory === props.directory) { task.value = data.data; script.value = ""; images.value = []; collapsed.value = true; }
+    const { data } = await client.post<{ data: AutoFilmTask }>("/start", { directory, script: content, references, cast: cast.value.map(({ libraryId, roleName }) => ({ libraryId, roleName })) });
+    if (!disposed && directory === props.directory) { task.value = data.data; script.value = ""; images.value = []; cast.value = []; castEdited.value = false; collapsed.value = true; }
   } catch (cause) {
     await refresh();
     error.value = message(cause);
@@ -284,7 +308,7 @@ async function changeTask(operation: "stop" | "resume") {
   finally { busy.value = false; schedule(); }
 }
 
-onScopeDispose(() => { disposed = true; revision++; panelRevision++; clearTimeout(timer); stopMove(); resizeObserver.disconnect(); window.removeEventListener("resize", resizeViewport); });
+onScopeDispose(() => { disposed = true; revision++; panelRevision++; clearTimeout(timer); stopMove(); resizeObserver.disconnect(); window.removeEventListener("resize", resizeViewport); window.removeEventListener("milimiliProjectCastUpdated", refreshProjectCast); });
 </script>
 
 <style scoped lang="scss">

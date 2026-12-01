@@ -32,6 +32,8 @@ interface ProviderModel {
   voices?: { title: string; voice: string }[];
   speechInstructions?: boolean;
   audioTask?: "speech" | "music" | "soundEffect";
+  audioTasks?: ("speech" | "music" | "soundEffect")[];
+  audioInput?: "text" | "referenceVoice" | "video" | "mix";
   lipSync?: boolean;
 }
 
@@ -64,7 +66,7 @@ type MediaInput =
   | { type: "base64"; data: string; mimeType: string }
   | { type: "binary"; data: Uint8Array; mimeType: string };
 
-type MediaAsset = MediaInput & { mediaType: "image" | "video" | "audio" };
+type MediaAsset = MediaInput & { mediaType: "image" | "video" | "audio"; track?: string };
 
 interface MediaTask {
   id?: string;
@@ -74,7 +76,7 @@ interface MediaTask {
   model?: string;
   mode?: VideoMode;
   assets?: Extract<MediaAsset, { type: "url" }>[];
-  files?: { path: string; mimeType: string; mediaType: "image" | "video" | "audio"; hash: string }[];
+  files?: { path: string; mimeType: string; mediaType: "image" | "video" | "audio"; track?: string; hash: string }[];
 }
 
 interface AudioConvertOptions {
@@ -187,6 +189,7 @@ interface CameraTrajectorySpec {
 }
 
 interface AudioRequest extends MediaRequest {
+  videos?: MediaInput[];
   text: string;
   /** 供应商音频参数；只允许传入已同步参数定义中的标量字段。 */
   audioParameters?: Record<string, string | number | boolean>;

@@ -12,6 +12,7 @@ import { currentTenant, privateDataDirectory } from "@/utils/tenant";
 import { selectedModel } from "@/utils/modelSelection";
 import { getConfiguredModel } from "@/utils/ai";
 import { listMediaModels } from "@/utils/media/generation";
+import { selectLibraryActor } from "@/utils/media/projectCast";
 import { workspaceProject } from "@/utils/media/jobs";
 import { readStoryProject } from "@/utils/story";
 import { storyStale } from "@toonflow/tool-scene-list/storyProject";
@@ -27,11 +28,14 @@ import type { AutoFilmTask } from "./types";
 import { assertNarrativeGeneration, assertNarrativeReady, autoFilmProgress, currentNarrativeReview, narrativePlan, narrativeReviewSchema } from "./narrative";
 
 const relativePath = z.string().min(1).max(2048).refine(value => !/^[\\/]|[:\u0000-\u001f]/.test(value) && value.split(/[\\/]/).every(part => part && part !== "." && part !== ".."), "须为工作区相对路径");
+const castChoice = z.strictObject({ libraryId: z.string().regex(/^[\w-]{1,80}$/), roleName: z.string().trim().max(120) });
+const taskActor = castChoice.extend({ assetId: z.string(), actorName: z.string(), path: relativePath, mediaId: z.string(), mimeType: z.string() });
 export const inputSchema = z.strictObject({
   script: z.string().trim().min(1).max(100000).optional(),
   references: z.array(z.strictObject({ name: z.string().trim().min(1).max(200), path: relativePath })).max(20).optional(),
+  cast: z.array(castChoice).max(20).refine(items => new Set(items.map(item => item.libraryId)).size === items.length, "演员不能重复").optional(),
   handoff: z.strictObject({ sessionFile: z.string().regex(/^[\w-]+\.jsonl$/), sequenceId: z.string().min(1).max(128) }).optional(),
-}).refine(value => value.handoff ? value.script === undefined && value.references === undefined : !!value.script && !!value.references, "请选择新建任务或交接当前制作");
+}).refine(value => value.handoff ? value.script === undefined && value.references === undefined && value.cast === undefined : !!value.script && !!value.references, "请选择新建任务或交接当前制作");
 const choiceSchema = z.strictObject({
   answer: z.string().trim().min(1).max(8000),
   values: z.record(z.string(), z.union([z.string().max(8000), z.number().finite(), z.boolean(), z.array(z.string())])).optional(),
@@ -42,6 +46,7 @@ const stateSchema = z.object({
   status: z.enum(["running", "completed", "failed", "stopped", "interrupted"]),
   createdAt: z.string(), updatedAt: z.string(), script: z.string(),
   references: z.array(z.object({ name: z.string(), path: relativePath, mimeType: z.string(), mediaId: z.string() })),
+  cast: z.array(taskActor).max(20).optional(),
   sessionFile: z.string().regex(/^[\w-]+\.jsonl$/).optional(), sequenceIds: z.array(z.string()),
   handoffSessionFile: z.string().regex(/^[\w-]+\.jsonl$/).optional(),
   storyRevisionId: z.string().optional(),
@@ -168,9 +173,13 @@ function launch(task: AutoFilmTask, folder: string) {
   };
   const choiceScope = new AsyncLocalStorage<{ tool: string; choice?: z.infer<typeof choiceSchema> }>();
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6 * 3600_000)]);
-  const taskInstructions = task.handoffSessionFile
+  const baseInstructions = task.handoffSessionFile
     ? instructions.replace("先在故事工作台保存并自动采用本任务剧本，记录稳定sceneId。创建本任务专属的新序列，sequence的storyRevisionId引用这版剧本，镜头source.sceneId关联对应场次。所有新镜头和导出归入该序列；复用适用资产，不修改其他序列与旧成片。", "这是从手动对话交接的任务。沿用已采用剧本、指定序列、已有镜头和素材，先读取真实状态和原对话约束；仅补齐缺项，不新建序列、不重写或重新采用剧本，不重复生成已有有效素材。所有新增镜头和导出归入指定序列，不修改其他序列与旧成片。")
     : instructions;
+  const taskInstructions = task.cast?.length
+    ? baseInstructions + "\n本次指定演员已导入。按 roleName 安排表演，沿用 assetId 和定妆图，优先于按图名分配。"
+    : baseInstructions;
+  const castMessage = task.cast?.length ? "\n指定演员名单：" + JSON.stringify(task.cast) : "";
   const assertActive = () => {
     signal.throwIfAborted();
     const context = identity(task.directory);
@@ -437,11 +446,11 @@ function launch(task: AutoFilmTask, folder: string) {
         task.progress = `${progress.stage}：${progress.nextAction}`;
         await save();
         await run({ cwd: task.directory, ...model, thinkingLevel: "medium", sessionFile: task.sessionFile, signal, question, instructions: taskInstructions, prepareTools,
-          prompt: turn === 0 && task.handoffSessionFile
+          prompt: castMessage + "\n" + (turn === 0 && task.handoffSessionFile
             ? `用户从手动对话启动自动续做。请沿用当前已采用剧本、指定序列和已有成果，不重写或重新采用剧本，不重复生成可用素材。任务 ${task.id}，剧本版本 ${task.storyRevisionId}，序列 ${JSON.stringify(task.sequenceIds)}。系统计算的当前阶段与缺项：${JSON.stringify(progress)}。\n已采用剧本正文：\n${task.script}\n当前执行规则：\n${taskInstructions}`
             : turn === 0 && !task.sessionFile
-            ? `用户点击启动一键自动成片。任务 ${task.id}。请把以下剧本与角色参考完整制作成片，由你决定全部制作选项。已有任务序列：${JSON.stringify(task.sequenceIds)}；已有采用版本：${task.storyRevisionId ?? "无"}。有已有成果时先读取并复用，不重复创建。\n剧本：\n${task.script}\n参考图片（实际读取后使用）：\n${JSON.stringify(task.references)}\n执行规则：\n${instructions}`
-            : `继续自动成片任务 ${task.id}，用户已授权全部制作选择。系统从真实数据计算的当前阶段与缺项：${JSON.stringify(progress)}。先核对已有媒体和原任务状态，不重复生成。任务序列：${JSON.stringify(task.sequenceIds)}。剩余生成次数：${120 - task.generationCount}。完成正式导出和文件检查后调用 completeAutoFilm；未完成的内容验收须标明未验收；不得用文本总结结束未完成任务。以本次执行规则重新核对历史阻塞，不能直接重复旧结论。\n当前执行规则：\n${taskInstructions}`,
+            ? `用户点击启动一键自动成片。任务 ${task.id}。请把以下剧本与角色参考完整制作成片，由你决定全部制作选项。已有任务序列：${JSON.stringify(task.sequenceIds)}；已有采用版本：${task.storyRevisionId ?? "无"}。有已有成果时先读取并复用，不重复创建。\n剧本：\n${task.script}\n参考图片（实际读取后使用）：\n${JSON.stringify(task.references)}\n执行规则：\n${taskInstructions}`
+            : `继续自动成片任务 ${task.id}，用户已授权全部制作选择。系统从真实数据计算的当前阶段与缺项：${JSON.stringify(progress)}。先核对已有媒体和原任务状态，不重复生成。任务序列：${JSON.stringify(task.sequenceIds)}。剩余生成次数：${120 - task.generationCount}。完成正式导出和文件检查后调用 completeAutoFilm；未完成的内容验收须标明未验收；不得用文本总结结束未完成任务。以本次执行规则重新核对历史阻塞，不能直接重复旧结论。\n当前执行规则：\n${taskInstructions}`),
         }, event => {
           if (event.type === "session") { task.sessionFile = event.file; void save().catch(() => controller.abort()); }
           if (event.type === "error") task.error = event.message;
@@ -522,9 +531,11 @@ export async function start(directory: string, input: unknown) {
         ?? await context.api.saveMedia(context.tenant.workspaceId, context.projectId, bytes, { source: "autoFilmReference" });
       references.push({ name: reference.name, path, mimeType, mediaId: media.id });
     }
+    const cast = [];
+    for (const actor of parsed.cast ?? []) cast.push(await selectLibraryActor(directory, actor.libraryId, actor.roleName));
     const timestamp = new Date().toISOString();
     const task: AutoFilmTask = { id, directory, projectId: context.projectId, userId: context.tenant.userId, workspaceId: context.tenant.workspaceId,
-      status: "running", createdAt: timestamp, updatedAt: timestamp, script, references, sessionFile, handoffSessionFile: parsed.handoff?.sessionFile, storyRevisionId, sequenceIds, generationCount: 0, attempts: {}, toolCalls: 0, playbacks: [], progress: "正在准备自动制作", decisions: [] };
+      status: "running", createdAt: timestamp, updatedAt: timestamp, script, references, cast, sessionFile, handoffSessionFile: parsed.handoff?.sessionFile, storyRevisionId, sequenceIds, generationCount: 0, attempts: {}, toolCalls: 0, playbacks: [], progress: "正在准备自动制作", decisions: [] };
     await mkdir(context.folder, { recursive: true });
     await writeAtomic(join(context.folder, `task${id.replaceAll("-", "")}.json`), JSON.stringify(task, null, 2), { exclusive: true });
     await writeAtomic(context.currentPath, JSON.stringify({ id }));

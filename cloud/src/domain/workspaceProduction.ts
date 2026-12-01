@@ -88,14 +88,25 @@ export async function importWorkspaceKeyframe(s: Scope, projectId: string, shotI
   return frame;
 }
 
-export async function importWorkspaceAudio(s: Scope, projectId: string, bytes: Buffer, kind: "speech" | "music" | "sfx" = "speech") {
+export async function importWorkspaceAudio(s: Scope, projectId: string, bytes: Buffer, kind: "speech" | "narration" | "music" | "sfx" = "speech", name?: string, savedNarration = false) {
   if (!s.get("projects", projectId)) throw notFound("project");
   if (!sniff(bytes)?.mime.startsWith("audio/")) throw bad("声音素材须为可识别的音频文件");
-  const probe = kind === "speech" ? await probeBuffer(bytes) : null;
-  if (kind === "speech" && (!probe?.hasAudio || !Number.isFinite(probe.duration) || probe.duration! <= 0)) throw bad("配音须有实际可解码音轨与实测时长，不能以文件声明或估时替代");
-  let media = s.list("media", { projectId, hash: sha256(bytes) })[0] ?? await saveMedia(s.workspaceId, projectId, bytes, { source: kind === "speech" ? "speechReference" : "audioReference" });
-  if (kind === "speech") media = s.update("media", media.id, { source: "speechReference", duration: probe!.duration });
+  const source = kind === "speech" ? "speechReference" : kind === "narration" ? "narrationReference" : "audioReference";
+  const probe = source !== "audioReference" ? await probeBuffer(bytes) : null;
+  if (source !== "audioReference" && (!probe?.hasAudio || !Number.isFinite(probe.duration) || probe.duration! <= 0)) throw bad("配音须有实际可解码音轨与实测时长，不能以文件声明或估时替代");
+  const matches = s.list("media", { projectId, hash: sha256(bytes) });
+  const dialogue = matches.find(item => item.source === "speechReference"), narration = matches.find(item => item.source === "narrationReference");
+  if (kind === "narration" && dialogue && !narration && !savedNarration) throw bad("这段已登记的镜头对白须按原台词窗口排轨");
+  // 同一份录音可属于已保存的旁白和镜头台词。各自保留媒体 ID，避免重新登记使旧剪辑失效。
+  let media = kind === "speech" ? dialogue : kind === "narration" ? narration : dialogue ?? narration;
+  media ??= matches.find(item => item.source !== "speechReference" && item.source !== "narrationReference");
+  media ??= await saveMedia(s.workspaceId, projectId, bytes, { source, duration: probe?.duration ?? undefined });
+  if (probe && (media.source !== source || media.duration !== probe.duration)) media = s.update("media", media.id, { source, duration: probe.duration });
   if (!s.get("projects", projectId)) throw notFound("project");
+  if (name && !s.list("refs", { projectId, mediaId: media.id }).length) {
+    const label = { speech: "对白", narration: "旁白", music: "配乐", sfx: "音效" }[kind];
+    s.insert("refs", { project_id: projectId, kind: "audio", name: `${label} · ${name}`.slice(0, 180), media_id: media.id, source: "workspace", source_ref: kind });
+  }
   return mediaView(media);
 }
 
@@ -187,7 +198,7 @@ export function workspaceProduction(s: Scope, projectId: string, operation: stri
         gainDb: z.number().min(-60).max(24).default(0), fadeIn: z.number().finite().nonnegative().default(0), fadeOut: z.number().finite().nonnegative().default(0),
         purpose: z.string().trim().min(1).max(1000),
       })).min(1).max(100),
-      duck: z.strictObject({ underRole: z.enum(["dialogue", "music", "sfx"]), amountDb: z.number().min(-40).max(-1) }).nullable().optional(),
+      duck: z.strictObject({ underRole: z.enum(["dialogue", "narration", "music", "sfx"]), amountDb: z.number().min(-40).max(-1) }).nullable().optional(),
     }).parse(data);
     if (s.get("sequences", input.sequenceId)?.projectId !== projectId) throw notFound("project sequence");
     const edit = getEdit(s, input.sequenceId, false);

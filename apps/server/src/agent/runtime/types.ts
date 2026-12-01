@@ -7,6 +7,7 @@ export type AgentMention = {
   label: string;
   source:
     | { kind: "canvas"; canvasId: string; canvasName: string; nodeId: string; nodeName: string; outputId: string; outputName: string }
+    | { kind: "actor"; libraryId: string; assetId?: string; roleName?: string }
     | { kind: "asset"; path: string };
   dataType: string;
   value: unknown;

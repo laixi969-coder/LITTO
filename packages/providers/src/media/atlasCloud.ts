@@ -42,6 +42,43 @@ function uploadImage(context: ProviderContext, input: MediaInput, signal: AbortS
   return uploadMedia(context, input, signal, ["image/png", "image/jpeg", "image/webp"], 10 * 1024 * 1024);
 }
 
+const seedAudioModes: Record<string, { label: string; input: NonNullable<ProviderModel["audioInput"]> }> = {
+  "bytedance/seed-audio-1.5/text-to-audio": { label: "文字配音与配乐", input: "text" },
+  "bytedance/seed-audio-1.5/voice-clone": { label: "指定音色配音", input: "referenceVoice" },
+  "bytedance/seed-audio-1.5/video-to-audio": { label: "按视频配声", input: "video" },
+  "bytedance/seed-audio-1.5/audio-separate": { label: "对白与配乐分轨", input: "mix" },
+};
+
+async function generateSeedAudio(context: ProviderContext, request: AudioRequest) {
+  const clone = request.model.endsWith("/voice-clone"), scene = request.model.endsWith("/video-to-audio"), separate = request.model.endsWith("/audio-separate");
+  const audios = request.audios ?? [], videos = request.videos ?? [];
+  if (!request.text.trim() || Array.from(request.text).length > 10000) throw new Error("声音提示须为 1–10000 个字符");
+  if (videos.length !== (scene ? 1 : 0)) throw new Error(scene ? "按视频配声需要一段参考视频" : "当前声音模式不接收视频");
+  const min = clone || separate ? 1 : 0, max = separate ? 1 : clone || scene ? 6 : 0;
+  if (audios.length < min || audios.length > max) throw new Error("当前声音模式允许的音频参考数为 " + min + "–" + max);
+  if (request.voice || request.instructions || request.volume || Object.keys(request.audioParameters ?? {}).length) throw new Error("表演、配器和时间要求写进声音提示；指定音色请按角色顺序传参考音");
+  const body: Record<string, unknown> = { model: request.model, text: request.text };
+  if (request.format) {
+    if (!["wav", "mp3", "ogg_opus"].includes(request.format)) throw new Error("请选择可导入时间线的 WAV、MP3 或 Ogg Opus 格式");
+    body.output_format = request.format;
+  }
+  if (request.sampleRate !== undefined) {
+    if (![8000, 16000, 24000, 32000, 44100, 48000].includes(request.sampleRate) || request.format === "ogg_opus" && request.sampleRate !== 48000) throw new Error("当前声音格式不支持该采样率");
+    body.sample_rate = request.sampleRate;
+  }
+  if (request.speed !== undefined && request.speed !== 1) {
+    if (separate || !Number.isFinite(request.speed) || request.speed < 0.5 || request.speed > 2) throw new Error("当前声音模式不支持该语速");
+    body.speech_rate = Math.round((request.speed - 1) * 100);
+  }
+  const signal = AbortSignal.any([AbortSignal.timeout(30 * 60_000), ...(context.signal ? [context.signal] : [])]);
+  if (scene) body.reference_videos = [await uploadMedia(context, videos[0]!, signal, ["video/mp4", "video/quicktime"], 200 * 1024 * 1024)];
+  const urls: string[] = [];
+  for (const audio of audios) urls.push(await uploadMedia(context, audio, signal, ["audio/wav", "audio/mpeg"], (separate ? 90 : 15) * 1024 * 1024));
+  if (separate) body.audio = urls[0];
+  else if (urls.length) body.reference_audios = urls;
+  return generate(context, "audio", body, signal);
+}
+
 function wait(signal: AbortSignal, milliseconds: number) {
   signal.throwIfAborted();
   return new Promise<void>((resolve, reject) => {
@@ -81,10 +118,14 @@ async function resumeMedia(this: ProviderContext, task: MediaTask & { id: string
       throw Object.assign(new Error(this.tool.errorMessage(result) || "Atlas Cloud 原任务失败"), { retryable: false, fallbackAllowed: false });
     }
     if (result.status === "completed") {
-      if (!Array.isArray(result.outputs) || !result.outputs.length) throw new Error("Atlas Cloud 未返回生成结果");
-      return result.outputs.map((url: unknown): MediaAsset => {
+      const files: { url?: string; type?: string }[] = mediaType === "audio" && Array.isArray(result.files) ? result.files : [];
+      const outputs = Array.isArray(result.outputs) && result.outputs.length ? result.outputs : files.map(file => file?.url);
+      if (!outputs.length) throw new Error("Atlas Cloud 未返回生成结果");
+      return outputs.map((url: unknown, index: number): MediaAsset => {
         if (typeof url !== "string" || !/^https?:\/\//i.test(url)) throw new Error("Atlas Cloud 返回了无效的结果地址");
-        return { mediaType, type: "url", url };
+        const file = files.find(item => item?.url === url) ?? (files[index]?.url ? undefined : files[index]);
+        const track = typeof file?.type === "string" && /^(?:mixed|bgm|sfx|speaker(?:_[\p{L}\p{N}_-]{1,40})?)$/u.test(file.type) ? file.type : undefined;
+        return { mediaType, type: "url", url, ...(track ? { track } : {}) };
       });
     }
     if (!["created", "queued", "pending", "processing"].includes(result.status)) throw new Error(this.tool.errorMessage(result) || "Atlas Cloud 任务失败或状态无效");
@@ -158,8 +199,8 @@ async function generateSynced(context: ProviderContext, request: ImageRequest | 
 
 export default {
   resumeMedia,
-  id: "atlasCloud", label: "Atlas Cloud", version: "1.4.3", rules,
-  readme: "支持同步图片、视频和独立音频模型。音频模型选择后读取官方参数定义，包括音色、语速、格式和采样率；音乐可通过 audioParameters 填写模型定义中的 lyrics、instrumental 等标量参数。音频任务通过 generateAudio 提交并自动轮询，转录及歌词文本模型不列为音频文件生成。Midjourney 8.1/8.2 支持文生图、图生图和图生视频，每次返回 4 个结果；节点默认显示第一个。复杂参考、分层和多镜头模型需单独适配。本地参考图自动上传。\n\n[音频文档](https://www.atlascloud.ai/docs/models/audio)",
+  id: "atlasCloud", label: "Atlas Cloud", version: "1.5.0", rules,
+  readme: "Seed Audio 1.5 支持按文本或参考视频制作配音、旁白及配乐，指定音色时按角色顺序提交 1–6 段参考音，可请求分轨。支持同步图片、视频和独立音频模型。音频模型选择后读取官方参数定义，包括音色、语速、格式和采样率；音乐可通过 audioParameters 填写模型定义中的 lyrics、instrumental 等标量参数。音频任务通过 generateAudio 提交并自动轮询，转录及歌词文本模型不列为音频文件生成。Midjourney 8.1/8.2 支持文生图、图生图和图生视频，每次返回 4 个结果；节点默认显示第一个。复杂参考、分层和多镜头模型需单独适配。本地参考图自动上传。\n\n[音频文档](https://www.atlascloud.ai/docs/models/audio)",
   models: [
     { id: "minimax/h3-developer/reference-to-video", label: "MiniMax H3 Developer 图片参考生视频", type: "video",
       mode: [["imageReference:9"]], audio: true, nativeDialogue: true,
@@ -171,6 +212,10 @@ export default {
     { id: "midjourney/v8.2/text-to-image", label: "Midjourney 8.2 文生图", type: "image", price: "参考价 $0.086 / 4 张起；2K HD 另计（2026-11-12）", mode: ["text"], imageSizes: ["标准", "2K"], imageRatios: ["1:1", "9:16", "16:9", "4:3", "3:4", "2:3", "3:2", "9:21", "21:9"] },
     { id: "midjourney/v8.2/image-to-image", label: "Midjourney 8.2 图生图", type: "image", price: "参考价 $0.086 / 4 张起；2K HD 另计（2026-11-12）", mode: ["singleImage"], imageSizes: ["标准", "2K"], imageRatios: ["1:1", "9:16", "16:9", "4:3", "3:4", "2:3", "3:2", "9:21", "21:9"] },
     { id: "midjourney/v8.2/image-to-video", label: "Midjourney 8.2 图生视频", type: "video", price: "参考价 $0.086 / 秒起；720p 另计（2026-11-12）", mode: ["singleImage"], audio: false, durationResolutionMap: [{ duration: [5], resolution: ["480p", "720p"] }] },
+    { id: "bytedance/seed-audio-1.5/text-to-audio", label: "Seed Audio 1.5 · 视频配音、旁白与配乐", type: "audio", audioInput: "text", audioTask: "speech", audioTasks: ["speech", "music", "soundEffect"] },
+    { id: "bytedance/seed-audio-1.5/voice-clone", label: "Seed Audio 1.5 · 指定音色配音", type: "audio", audioInput: "referenceVoice", audioTask: "speech", speechInstructions: true },
+    { id: "bytedance/seed-audio-1.5/video-to-audio", label: "Seed Audio 1.5 · 按视频配声", type: "audio", audioInput: "video", audioTask: "speech", audioTasks: ["speech", "music", "soundEffect"] },
+    { id: "bytedance/seed-audio-1.5/audio-separate", label: "Seed Audio 1.5 · 对白与配乐分轨", type: "audio", audioInput: "mix", audioTask: "speech" },
     { id: "bytedance/seed-audio-1.0", label: "Seed Audio 1.0 · 语音", type: "audio", audioTask: "speech", inputSchema: { properties: { text: { type: "string" }, format: { enum: ["mp3", "wav", "pcm", "ogg_opus"] }, sample_rate: { enum: [8000, 16000, 24000, 32000, 44100, 48000] }, speech_rate: { minimum: -50, maximum: 100 } }, required: ["text"] } },
     { id: "bytedance/seed-audio-1.0-sfx", label: "Seed Audio 1.0 · 音效", type: "audio", audioTask: "soundEffect", inputSchema: { properties: { text: { type: "string" } }, required: ["text"] } },
     { id: "suno/chirp-v6", label: "Suno Chirp v6 · 音乐", type: "audio", audioTask: "music", inputSchema: { properties: { prompt: { type: "string" } }, required: ["prompt"] } },
@@ -192,7 +237,7 @@ export default {
     const catalogue: AtlasModel[] = result.data.filter(item => item.display_console === true && typeof item.model === "string" && (
       item.type === "Image" && (/^midjourney\/v8\.[12]\/(?:text-to-image|image-to-image)$/.test(item.model) || /^bytedance\/seedream-v[\d.]+(?:-(?:lite|flash|pro))?(?:\/(?:edit|text-to-image))?$/.test(item.model) || /^openai\/gpt-image-2(?:\.\d)?(?:-[a-z]+)?\/(text-to-image|edit|image-to-image)$/.test(item.model) || /^google\/nano-banana-[\d.]+(?:-lite|-pro)?(?:-developer)?\/(text-to-image|edit)$/.test(item.model) || /^microsoft\/mai-image-[\d.]+(?:-[a-z]+)?\/(text-to-image|edit)$/.test(item.model))
       || item.type === "Video" && (/^midjourney\/v8\.[12]\/image-to-video$/.test(item.model) || /^kwaivgi\/kling-v(?:2\.6|3\.0)-(pro|std)\/(text|image)-to-video$/.test(item.model) || /^bytedance\/seedance-[\w.-]+\/(text|image)-to-video$/.test(item.model) || /^minimax\/h3-[a-z-]+\/(text|image)-to-video$/.test(item.model) || /^alibaba\/wan-[\d.]+(?:-prime)?\/(text|image)-to-video$/.test(item.model) || item.model === "minimax/h3-developer/reference-to-video" || item.model === "sync/lipsync-v3")
-      || item.type === "Audio" && !/asr|stt|transcri|lyrics-generation|voice-clon|voice-design/i.test(item.model)
+      || item.type === "Audio" && (item.model.startsWith("bytedance/seed-audio-1.5/") ? Object.hasOwn(seedAudioModes, item.model) : !/asr|stt|transcri|lyrics-generation|voice-clon|voice-design/i.test(item.model))
     )).map(item => ({ id: item.model, label: item.displayName || item.model, type: item.type.toLowerCase(),
       ...(item.price && (item.price.actual?.base_price != null || item.price.origin?.base_price != null) ? { price: JSON.stringify({ actual: item.price.actual?.base_price, origin: item.price.origin?.base_price }) } : {}),
       schemaUrl: item.schema }));
@@ -208,6 +253,16 @@ export default {
         Object.assign(model, video
           ? { mode: ["singleImage"], audio: false, durationResolutionMap: [{ duration: [5], resolution: ["480p", "720p"] }] }
           : { mode: editing ? ["singleImage"] : ["text"], imageSizes: ["标准", "2K"], imageRatios: ["1:1", "9:16", "16:9", "4:3", "3:4", "2:3", "3:2", "9:21", "21:9"] });
+        models.push(model);
+        continue;
+      }
+      if (Object.hasOwn(seedAudioModes, model.id)) {
+        const mode = seedAudioModes[model.id]!;
+        model.audioInput = mode.input;
+        if (mode.input === "referenceVoice") model.speechInstructions = true;
+        if (mode.input === "text" || mode.input === "video") model.audioTasks = ["speech", "music", "soundEffect"];
+        model.label = "Seed Audio 1.5 · " + mode.label;
+        model.audioTask = "speech";
         models.push(model);
         continue;
       }
@@ -274,6 +329,7 @@ export default {
     return models;
   },
   async generateAudio(request: AudioRequest): Promise<MediaAsset[]> {
+    if (Object.hasOwn(seedAudioModes, request.model)) return generateSeedAudio(this, request);
     const model = this.models?.find(item => item.id === request.model && item.type === "audio") as AtlasModel | undefined;
     if (!model?.inputSchema) throw new Error("请先同步并选择此音频模型以读取参数定义");
     if (!request.text.trim()) throw new Error("请填写配音文本或音乐、音效描述");

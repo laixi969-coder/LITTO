@@ -4,6 +4,7 @@ import { extname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { AgentMention } from "@/agent/runtime/types";
+import { selectLibraryActor } from "@/utils/media/projectCast";
 import { getAssetsDirectory } from "@/utils/assets";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 
@@ -39,6 +40,7 @@ export const agentMentionsSchema = z.array(z.strictObject({
       nodeId: z.string().min(1).max(256), nodeName: z.string().min(1).max(255),
       outputId: z.string().min(1).max(256), outputName: z.string().min(1).max(255),
     }),
+    z.strictObject({ kind: z.literal("actor"), libraryId: z.string().regex(/^[\w-]{1,80}$/), assetId: z.string().max(80).optional(), roleName: z.string().max(120).optional() }),
     z.strictObject({ kind: z.literal("asset"), path: z.string().min(1).max(4096) }),
   ]),
   dataType: z.string().min(1).max(64),
@@ -51,7 +53,7 @@ export const agentMentionsSchema = z.array(z.strictObject({
     : dataType === "INT" ? Number.isSafeInteger(value)
     : dataType === "FLOAT" ? typeof value === "number" && Number.isFinite(value)
     : dataType === "BOOLEAN" ? typeof value === "boolean" : true;
-  if (!valid) context.addIssue({ code: "custom", message: "引用内容与输出类型不匹配", path: ["value"] });
+  if (!valid || mention.source.kind === "actor" && dataType !== "IMAGE") context.addIssue({ code: "custom", message: "引用内容与输出类型不匹配", path: ["value"] });
 })).max(20).refine(items => items.reduce((size, item) => size + (isBoundedValue(item.value) ? JSON.stringify(item).length : 500001), 0) <= 500000, "引用内容总长度不能超过 500000");
 
 export function validateMentionTokens(prompt: string, mentions: AgentMention[]) {
@@ -72,10 +74,16 @@ export async function snapshotMentions(cwd: string, mentions: AgentMention[], sa
   const result: AgentMention[] = [];
   const created: string[] = [];
   try {
-    for (const mention of mentions) {
+    for (let mention of mentions) {
       signal?.throwIfAborted();
-      const media = mediaTypes.has(mention.dataType) ? mediaValueSchema.parse(mention.value) : undefined;
       const previous = saved.find(item => item.id === mention.id && isDeepStrictEqual(item, mention));
+      if (mention.source.kind === "actor" && !previous) {
+        const actor = await selectLibraryActor(cwd, mention.source.libraryId);
+        mention = { id: mention.id, label: actor.actorName, dataType: "IMAGE",
+          source: { kind: "actor", libraryId: actor.libraryId, assetId: actor.assetId, roleName: actor.roleName },
+          value: { url: actor.path, mimeType: actor.mimeType } };
+      }
+      const media = mediaTypes.has(mention.dataType) ? mediaValueSchema.parse(mention.value) : undefined;
       if (previous && !media) { result.push(mention); continue; }
       if (!media && mention.source.kind !== "asset") { result.push(mention); continue; }
       const globalAsset = mention.source.kind === "asset" && !previous;

@@ -62,7 +62,6 @@
           <div class="creationHeading">
             <div class="creationTitle">
               <h1>今天，想拍点什么？</h1>
-              <el-button v-if="accounts" type="primary" plain :icon="IconUsers" :disabled="creating || opening" @click="castingVisible = true">角色库{{ selectedCharacters.length ? ' · 已选 ' + selectedCharacters.length : '' }}</el-button>
             </div>
             <p>从一句想法开始，让剧本、角色和画面在同一张画布上成形。</p>
           </div>
@@ -91,6 +90,7 @@
                 <workspacePicker v-if="!accounts" ref="promptWorkspacePicker" v-model="workspaceDirectory" :disabled="creating || opening" />
                 <span v-else class="composerHint">先写想法，再一起细化。</span>
                 <div class="sendActions">
+                  <castSelector v-model="selectedCharacters" :disabled="creating || opening" @busy="castingBusy = $event" />
                   <modelPopover
                     v-model="selectedModel"
                     v-model:reasoningEffort="reasoningEffort"
@@ -101,7 +101,7 @@
                     type="primary"
                     :icon="canSend ? IconArrowUp : IconFolder"
                     :loading="creating"
-                    :disabled="creating || opening || modelSaving || (canSend && !prompt.trim() && !promptAttachments.length)"
+                    :disabled="creating || opening || castingBusy || modelSaving || (canSend && !prompt.trim() && !promptAttachments.length)"
                     @click="canSend ? createProject() : promptWorkspacePicker?.chooseDirectory()">
                     {{ canSend ? "开始创作" : "选择工作目录" }}
                   </el-button>
@@ -199,10 +199,6 @@
         </section>
       </div>
     </div>
-    <el-dialog v-model="castingVisible" title="角色库" width="min(780px, 94vw)" top="6vh" destroyOnClose :showClose="!castingBusy" :closeOnClickModal="!castingBusy" :closeOnPressEscape="!castingBusy">
-      <characterPicker v-model="selectedCharacters" alwaysOpen @busy="castingBusy = $event" />
-      <template #footer><el-button type="primary" :disabled="castingBusy" @click="castingVisible = false">完成选角</el-button></template>
-    </el-dialog>
     <el-dialog
       v-model="briefVisible"
       :title="currentLane.title"
@@ -266,7 +262,7 @@
             :disabled="creating"
             :placeholder="currentLane.placeholder" />
         </el-form-item>
-        <characterPicker v-if="accounts" v-model="selectedCharacters" :disabled="creating || readingSourceFiles || readingMusicFiles || musicBusy" @busy="castingBusy = $event" />
+        <castSelector v-model="selectedCharacters" :disabled="creating || readingSourceFiles || readingMusicFiles || musicBusy" @busy="castingBusy = $event" />
         <mediaPreferences v-model="mediaPreferencesValue" :disabled="creating" />
         <p class="briefHint">受众、时长和画面风格不用现在想好，助手会在需要时再问你。</p>
       </el-form>
@@ -295,7 +291,6 @@ import {
   IconPlugConnected,
   IconArrowUp,
   IconLayoutGrid,
-  IconUsers,
   IconMovie,
   IconCube,
   IconDeviceTv,
@@ -335,7 +330,7 @@ import { customProviders, loadPlatformTrial, modelChoices, platformTrial, settin
 import workspacePicker from "./workspacePicker.vue";
 import mediaPreferences from "@/components/mediaPreferences.vue";
 import musicAnalysis from "./musicAnalysis.vue";
-import characterPicker from "@/components/characterPicker.vue";
+import castSelector from "@/components/castSelector.vue";
 import { importCharacters, type CharacterSelection } from "@/lib/characterAssets";
 
 const settingsVisible = ref(false);
@@ -519,9 +514,9 @@ async function renameProject(project: Project) {
 // message 默认取首页输入框；通道弹窗传入带技能指令的消息，不能写回输入框，否则用户会看到内部指令。
 const mediaPreferencesValue = ref({ imageRatio: "", imageSize: "", videoRatio: "", videoResolution: "" });
 const selectedCharacters = ref<CharacterSelection[]>([]);
-const castingVisible = ref(false), castingBusy = ref(false);
+const castingBusy = ref(false);
 async function createProject(fromPrompt = true, message = prompt.value, attachments = promptAttachments.value, storyBrief?: StoryProject["brief"]) {
-  if (modelSaving.value) return;
+  if (modelSaving.value || castingBusy.value) return;
   if (creating.value || opening.value || (fromPrompt && !accounts && !workspaceDirectory.value)) return;
   // Sending an idea without a text model would just fail: take the person to the one-minute wizard instead.
   if (fromPrompt && (message.trim() || attachments.length) && !hasTextModel.value) {
@@ -947,7 +942,7 @@ watch(
             color: var(--studioMuted);
           }
           .sendActions {
-            display: flex;
+            display: flex; flex-wrap: wrap;
             gap: 16px;
             align-items: center;
             margin-left: auto;

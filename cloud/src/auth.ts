@@ -3,7 +3,7 @@ import { lstatSync } from "@toonflow/file";
 import type { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { all, audit, get, run, setSetting, setting, tx } from "./db.ts";
-import { config, isDesktopMac, isShareDesktop, superAdminEmail } from "./config.ts";
+import { config, localProductionDirectory, isDesktopMac, isShareDesktop, superAdminEmail } from "./config.ts";
 import { bad, conflict, forbidden, HttpError, now, sha256, ulid } from "./util.ts";
 import { grant } from "./credits.ts";
 import { queueWorkspacePurge, sweepWorkspacePurges } from "./storage.ts";
@@ -15,8 +15,23 @@ const RANK: Record<Role, number> = { VIEWER: 0, EDITOR: 1, ADMIN: 2, OWNER: 3 };
 
 export type Auth = { user: { id: string; email: string; isAdmin: boolean }; workspaceId: string; role: Role };
 
+const localProductionEmail = "production@local.invalid";
+let localSession: { token: string; auth: Auth; renewAt: number } | undefined;
+
+export function localProductionSession(directory: string) {
+  if (!localProductionDirectory || localProductionDirectory !== directory) throw new Error("本地制作数据库未隔离");
+  if (!localSession || Date.now() >= localSession.renewAt) {
+    const { token } = loginUser(localProductionEmail);
+    const auth = resolveSession(token);
+    if (!auth || auth.user.isAdmin) throw new Error("本地制作身份无效");
+    localSession = { auth, token, renewAt: Date.now() + 24 * 3600_000 };
+  }
+  return localSession;
+}
+
 export function modelPermissions(userId: string) {
   const user = get("SELECT email,is_admin FROM users WHERE id=? AND status='active' AND deleted_at IS NULL", userId);
+  if (localProductionDirectory && user?.email === localProductionEmail) return { canManage: true, canUse: true };
   const canManage = !!user?.is_admin && (isShareDesktop()
     ? setting("shareOwnerId", "") === userId
     : user.email === superAdminEmail || isDesktopMac() && setting("desktopOwnerId", "") === userId);

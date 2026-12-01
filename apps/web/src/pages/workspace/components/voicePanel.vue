@@ -17,7 +17,8 @@
           <label v-if="characters.length">角色资产<select :value="role.assetId ?? ''" @change="selectRoleAsset(role, ($event.target as HTMLSelectElement).value)"><option value="">按唯一角色名称关联</option><option v-for="character in characters" :key="character.id" :value="character.id">{{ character.name }}</option></select></label>
           <label>角色名称<input v-model="role.name" maxlength="100" /></label>
           <label>配音模型<select :value="modelKey(role)" @change="selectRoleModel(role, ($event.target as HTMLSelectElement).value)"><option value="">选择模型</option><option v-for="model in speechModels" :key="modelKey(model)" :value="modelKey(model)">{{ model.providerLabel }} · {{ model.label }}</option></select></label>
-          <label>固定音色<select v-if="roleModel(role)?.voices?.length" v-model="role.voice"><option value="">选择音色</option><option v-for="voice in roleModel(role)?.voices" :key="voice.voice" :value="voice.voice">{{ voice.title }}</option></select><input v-else v-model="role.voice" maxlength="256" aria-label="供应商音色 ID" /></label>
+          <label v-if="roleModel(role)?.audioInput === 'referenceVoice'">参考声音（2–30 秒）<input type="file" accept=".wav,.mp3" @change="uploadVoice(role, $event)" /><span v-if="role.voice">已绑定参考音</span></label>
+          <label v-else>固定音色<select v-if="roleModel(role)?.voices?.length" v-model="role.voice"><option value="">选择音色</option><option v-for="voice in roleModel(role)?.voices" :key="voice.voice" :value="voice.voice">{{ voice.title }}</option></select><input v-else v-model="role.voice" maxlength="256" aria-label="供应商音色 ID" /></label>
           <label>说话习惯<input v-model="role.speechStyle" maxlength="2000" /></label>
           <el-button :disabled="project.lines.some(line => line.roleId === role.id)" @click="project.roles.splice(project.roles.indexOf(role), 1)">删除角色</el-button>
         </div>
@@ -148,7 +149,7 @@ const savedSnapshot = ref(JSON.stringify(project.value));
 const emotions = ["开心", "悲伤", "愤怒", "紧张", "惊讶", "克制", "低声耳语", "激动喊叫"];
 const dirty = computed(() => JSON.stringify(project.value) !== savedSnapshot.value);
 const speechModels = computed(() => models.value.filter(model => model.type === "audio" && (!model.audioTask || model.audioTask === "speech")
-  && (!model.audioParameterSchema || model.audioParameterSchema.voice || model.audioParameterSchema.voice_id)));
+  && (model.audioInput === "referenceVoice" || (!model.audioInput && (!model.audioParameterSchema || model.audioParameterSchema.voice || model.audioParameterSchema.voice_id)))));
 function syncMode(model: NodeMediaModel) {
   return model.mode?.find(mode => Array.isArray(mode) && mode.some(item => /^videoReference:[1-9]\d*$/.test(item)) && mode.some(item => /^audioReference:[1-9]\d*$/.test(item))) as NodeVideoRequest["mode"] | undefined;
 }
@@ -276,6 +277,20 @@ async function generateSpeech(line: VoiceLine) {
 async function ensureSpeechDirectory() {
   for (const path of ["assets", "assets/speech"]) await files.mkdir(path).catch(cause => { if (cause?.response?.data?.data?.code !== "EEXIST") throw cause; });
 }
+async function uploadVoice(role: VoiceRole, event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0]; input.value = "";
+  if (!file) return;
+  await run(async () => {
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!extension || !["wav", "mp3"].includes(extension) || !file.size || file.size > 15 * 1024 * 1024) throw new Error("请选择 15 MB 以内的 WAV 或 MP3 参考音");
+    await ensureSpeechDirectory();
+    const path = "assets/speech/voice" + crypto.randomUUID().replaceAll("-", "") + "." + extension;
+    await files.write(path, file, true);
+    role.voice = path;
+  });
+}
+
 async function uploadVideo(line: VoiceLine, event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0]; input.value = "";
@@ -322,7 +337,7 @@ async function syncLine(line: VoiceLine, retry = false) {
 }
 
 async function speechRequest(path: string, body: Record<string, unknown>) {
-  const response = await fetch(`/api/ai/media/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "x-toonflow-workspace": "1" }, body: JSON.stringify({ directory, ...body }), signal: signal() });
+  const response = await fetch(`/api/ai/media/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "x-toonflow-workspace": "1", "x-milimili-csrf": "1" }, body: JSON.stringify({ directory, ...body }), signal: signal() });
   const result = await response.json();
   if (!response.ok || result.code !== 200) throw new Error(result.message || "声音处理失败");
   return result.data;

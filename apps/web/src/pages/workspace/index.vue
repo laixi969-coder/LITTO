@@ -47,7 +47,7 @@
     <div ref="productionActionsRef" class="productionActions">
       <el-button @click="autoFilmSession = ''; autoFilmVisible = true">一键自动成片</el-button>
       <el-button @click="storyVisible = true">故事工作台</el-button>
-      <el-button v-if="workspaceStore.project?.projectId" @click="productionPanelRef?.openLibrary('Character')"><icon-users :size="16" />角色库</el-button>
+      <castSelector v-if="workspaceStore.project?.projectId" :key="workspaceStore.project.projectId" :projectId="workspaceStore.project.projectId" :directory="workspaceStore.project.directory" />
       <el-button @click="productionVisible = true">镜头制作</el-button>
       <el-button @click="productionPanelRef?.openLibrary()">资产库</el-button>
       <el-button @click="voiceVisible = true">配音与口型</el-button>
@@ -65,6 +65,7 @@ import { onBeforeRouteLeave, useRoute } from "vue-router";
 import axios from "axios";
 import { IconLayoutDashboard, IconFileText, IconLayoutSidebar, IconLayoutSidebarRight, IconSettings } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import castSelector from "@/components/castSelector.vue";
 import brandLogo from "@/components/brandLogo.vue";
 import settings from "@/components/settings/index.vue";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -74,6 +75,7 @@ import canvasPanel from "./panels/canvas/canvasHost.vue";
 import workspaceMenu from "./components/workspaceMenu.vue";
 import floatingAgent from "./components/floatingAgent.vue";
 import productionPanel from "./components/productionPanel.vue";
+
 const voicePanel = defineAsyncComponent(() => import("./components/voicePanel.vue"));
 const storyPanel = defineAsyncComponent(() => import("./components/storyPanel.vue"));
 const autoFilmPanel = defineAsyncComponent(() => import("./components/autoFilmPanel.vue"));
@@ -251,7 +253,7 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
 
 <style scoped lang="scss">
 .workspacePage {
-  .productionActions { position: absolute; left: calc(var(--railWidth) + 16px); right: 16px; top: 64px; z-index: 7; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; .el-button { pointer-events: auto; min-height: 44px; margin-left: 0; } }
+  .productionActions { position: absolute; left: calc(var(--railWidth) + 16px); right: 16px; top: 64px; z-index: 7; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; .castSelector { pointer-events: auto; } .el-button { pointer-events: auto; min-height: 44px; margin-left: 0; } }
   --railWidth: 208px;
   position: relative;
   width: 100%;

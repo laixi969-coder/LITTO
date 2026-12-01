@@ -270,10 +270,11 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
           return api.importWorkspaceImage(scope, projectId, Buffer.from(image.data, "base64"));
         }
         if (operation === "importAudio") {
-          const input = z.strictObject({ path: z.string().min(1).max(2048), kind: z.enum(["speech", "music", "sfx"]).default("speech") }).parse(data);
+          const input = z.strictObject({ path: z.string().min(1).max(2048), kind: z.enum(["speech", "narration", "music", "sfx"]).default("speech") }).parse(data);
           const audio = await readReference(cwd, { path: input.path, mimeType: "audio/wav" }, "audio", signal);
           signal?.throwIfAborted();
-          return api.importWorkspaceAudio(scope, projectId, Buffer.from(audio.data, "base64"), input.kind);
+          const savedNarration = input.kind === "narration" && (await readVoiceProject(cwd)).project.lines.some(line => line.kind === "narration" && (line.sourceAudio?.path === input.path || line.takes.some(take => take.audio.path === input.path)));
+          return api.importWorkspaceAudio(scope, projectId, Buffer.from(audio.data, "base64"), input.kind, basename(input.path), savedNarration);
         }
         if (operation === "inspectFinal") {
           if (typeof data.renderId !== "string" || scope.get("renders", data.renderId)?.projectId !== projectId) throw new Error("成片不属于当前项目");

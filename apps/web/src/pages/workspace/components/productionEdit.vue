@@ -79,10 +79,14 @@
           <summary>独立声音素材</summary>
           <div class="editFields">
             <label>素材<select v-model="audioMediaId"><option value="">选择已导入音频</option><option v-for="item in references.filter(item => item.kind === 'audio')" :key="item.id" :value="item.mediaId">{{ item.name }}</option></select></label>
-            <label>用途<select v-model="audioRole"><option value="dialogue">对白</option><option value="sfx">环境与音效</option><option value="music">音乐</option></select></label>
-            <label>时间线起点<input v-model.number="audioStart" type="number" min="0" step="0.1" /></label>
-            <label>使用时长<input v-model.number="audioDuration" type="number" min="0.1" step="0.1" /></label>
-            <button type="button" :disabled="!audioMediaId" @click="run(addAudio)">加入声音轨</button>
+            <label>用途<select v-model="audioRole"><option value="dialogue">对白</option><option value="narration">旁白</option><option value="sfx">环境与音效</option><option value="music">音乐</option></select></label>
+            <label v-if="audioRole === 'dialogue'">对应台词<select v-model="dialogueKey"><option value="">选择当前剪辑中的画外对白</option><option v-for="line in dialogueWindows" :key="line.key" :value="line.key">{{ line.start }} 秒 · {{ line.text }}</option></select></label>
+            <template v-else>
+              <label>时间线起点<input v-model.number="audioStart" type="number" min="0" step="0.1" /></label>
+              <label>使用时长<input v-model.number="audioDuration" type="number" min="0.1" step="0.1" /></label>
+            </template>
+            <button type="button" :disabled="!audioMediaId || (audioRole === 'dialogue' && !selectedDialogue)" @click="run(addAudio)">加入声音轨</button>
+            <p v-if="audioRole === 'dialogue' && !dialogueWindows.length">可见人物说话请使用“配音与口型”。画外对白需先在镜头中安排台词窗口。</p>
           </div>
         </details>
         <details>
@@ -218,7 +222,7 @@ const sequenceId = ref(""), edit = ref<any>(null), busy = ref(false), error = re
 const ranges = ref<Record<string, { in: number; out: number }>>({});
 const rightId = ref(""), candidates = ref<any[]>([]), suggestionNote = ref(""), preview = ref<any>(null);
 const transition = ref("cut"), transitionDuration = ref(0.3), soundMode = ref("jCut"), soundDuration = ref(0.2);
-const audioMediaId = ref(""), audioRole = ref("sfx"), audioStart = ref(0), audioDuration = ref(1);
+const audioMediaId = ref(""), audioRole = ref("sfx"), dialogueKey = ref(""), audioStart = ref(0), audioDuration = ref(1);
 const segmentMediaId = ref(""), segments = ref<{ shotId: string; in: number; out: number }[]>([]);
 const exportSize = ref("source"), renders = ref<any[]>([]);
 const adQualityFields = [["emotion", "情绪与创意表达"], ["product", "产品识别与结尾品牌记忆"], ["composition", "构图与视觉主次"], ["color", "整片色调、肤色与产品本色"], ["editing", "节奏、留白与邻镜连接"]];
@@ -243,6 +247,19 @@ onScopeDispose(() => { disposed = true; lifetime.abort(); clearTimeout(renderTim
 const videoClips = computed<any[]>(() => {
   const track = edit.value?.tracks.find((item: any) => item.kind === "video");
   return (edit.value?.clips ?? []).filter((clip: any) => clip.trackId === track?.id).sort((a: any, b: any) => a.start - b.start);
+});
+type EditDialogue = { start: number; text: string; lineIndex: number; lipSync: string; truncated?: boolean; audio?: { mediaId: string } };
+const dialogueWindows = computed(() => videoClips.value.flatMap(clip => ((clip.dialogue ?? []) as EditDialogue[]).flatMap(line =>
+  line.lipSync === "offscreen" && !line.truncated && (!line.audio || line.audio.mediaId === audioMediaId.value)
+    ? [{ ...line, key: clip.id + ":" + line.lineIndex, clipId: clip.id, shotId: clip.shotId }] : [])));
+const selectedDialogue = computed(() => dialogueWindows.value.find(line => line.key === dialogueKey.value));
+watch(audioMediaId, id => {
+  dialogueKey.value = "";
+  const item = props.references.find(ref => ref.mediaId === id);
+  if (item?.media?.duration > 0) audioDuration.value = item.media.duration;
+  if (item?.media?.source === "speechReference") audioRole.value = "dialogue";
+  else if (item?.media?.source === "narrationReference") audioRole.value = "narration";
+  else if (item?.source === "workspace" && ["music", "sfx"].includes(item.sourceRef)) audioRole.value = item.sourceRef;
 });
 const audioClips = computed<any[]>(() => (edit.value?.clips ?? []).filter((clip: any) => edit.value.tracks.find((track: any) => track.id === clip.trackId)?.kind === "audio"));
 const pair = computed(() => { const index = videoClips.value.findIndex(item => item.id === rightId.value); return index > 0 ? { left: videoClips.value[index - 1], right: videoClips.value[index] } : null; });
@@ -293,9 +310,18 @@ async function useCut(candidate: any) { await ops([{ type: "set_cut", ...pairInp
 async function setTransition() { if (!pair.value) return; await ops([{ type: "set_transition", id: pair.value.right.id, transition: { type: transition.value, duration: transition.value === "cut" ? 0 : transitionDuration.value } }]); }
 async function bridge() { accept(await props.request(`${path()}/soundBridge`, "POST", { ...pairInput(), mode: soundMode.value, duration: soundDuration.value })); await previewCut(); }
 async function addAudio() {
-  const track = edit.value.tracks.find((item: any) => item.kind === "audio" && item.role === audioRole.value && !item.locked);
+  const role = audioRole.value;
+  if (role === "narration" && !edit.value.tracks.some((item: any) => item.role === role)) await ops([{ type: "add_track", kind: "audio", role, name: "旁白" }]);
+  const track = edit.value.tracks.find((item: any) => item.kind === "audio" && item.role === role && !item.locked);
   if (!track) throw new Error("该用途的声音轨不存在或已锁定");
-  await ops([{ type: "add_clip", clip: { trackId: track.id, type: "media", mediaId: audioMediaId.value, start: audioStart.value, duration: audioDuration.value, fadeIn: 0.05, fadeOut: 0.05 } }]);
+  const clip = { trackId: track.id, type: "media", mediaId: audioMediaId.value };
+  if (role === "dialogue") {
+    const line = selectedDialogue.value;
+    if (!line) throw new Error("请选择对应的画外对白");
+    await ops([{ type: "add_clip", clip: { ...clip, shotId: line.shotId, linkedClipId: line.clipId, dialogueLineIndex: line.lineIndex, dialogueText: line.text, start: line.start, label: line.text } }]);
+  } else {
+    await ops([{ type: "add_clip", clip: { ...clip, start: audioStart.value, duration: audioDuration.value, fadeIn: 0.05, fadeOut: 0.05 } }]);
+  }
 }
 async function mapSegments() {
   await ElMessageBox.confirm("将用所列区间替换当前主轨及其关联声音，独立音乐保留；可通过撤销恢复。", "替换主轨", { confirmButtonText: "替换", cancelButtonText: "取消" });

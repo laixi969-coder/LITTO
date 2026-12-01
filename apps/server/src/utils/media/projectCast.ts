@@ -56,6 +56,19 @@ export async function readProjectAsset(directory: string, input: Record<string, 
   return { ...asset, referenceImages };
 }
 
+export async function selectLibraryActor(directory: string, libraryId: string, roleName?: string) {
+  const api = cloud(), tenant = currentTenant();
+  if (!api || !tenant || tenant.role === "VIEWER") throw Object.assign(new Error("需要项目编辑权限才能选演员"), { status: 403 });
+  const projectId = workspaceProject(directory)!;
+  const scope = api.scoped(tenant.workspaceId);
+  const entry = scope.get("library_assets", libraryId);
+  if (entry?.type !== "Character") throw Object.assign(new Error("当前角色库中找不到该演员"), { status: 404 });
+  const asset = await api.importFromLibrary(scope, libraryId, projectId, tenant.userId, { name: roleName || entry.name },
+    () => api.assertWorkspaceEditor(tenant.workspaceId, tenant.userId));
+  const image = await readCastingReference(directory, asset.id, asset.attributes?.authoritativeReference);
+  return { libraryId, assetId: String(asset.id), actorName: String(entry.name), roleName: String(roleName || asset.name), ...image };
+}
+
 export async function readCastingReference(directory: string, assetId: string, referenceMediaId?: string) {
   const asset = await readProjectAsset(directory, { assetId });
   const images: { mediaId: string; path: string; mimeType: string }[] = asset.referenceImages;
