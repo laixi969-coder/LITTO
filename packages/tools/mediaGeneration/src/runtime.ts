@@ -138,14 +138,20 @@ export function physicalInteractionPlan(shot: Record<string, any>) {
   const ranges: { start: number; end: number }[] = timeline.filter((beat: any) => interaction.test(beat.description ?? "") && Number.isFinite(beat.start) && Number.isFinite(beat.end)
     && beat.start >= 0 && beat.end > beat.start && Number.isFinite(duration) && beat.start < duration)
     .map((beat: any) => ({ start: beat.start as number, end: Math.min(beat.end, duration) }));
-  const instruction = required ? "Follow the specified action from this shot's starting grip, holder and support. Across a cut resume the current phase. Show approach, contact, transfer or release only when that phase happens in this shot. Keep the object's geometry, opening and weight consistent through contact and occlusion. Keep concealed contents out of view until the planned reveal." : "";
+  const instruction = required ? "从本镜既定接触状态开始。按指定施力来源表现物体的响应，原本只承托或贴靠的手保持接触方式；只执行本镜写明的接近、形变、交接或释放。刚性部件保持形状，柔性材质按受力方向变化，遮挡前后保持持物与承托关系。未到揭示时刻的内容保持遮蔽。" : "";
   return { required, contactTimes: events.map((event: any) => event.contactAt as number), ranges: events.length ? events.map((event: any) => ({ start: event.start, end: event.end })) : ranges,
     instruction: instruction + (events.length ? `\nExecute these contact events in local seconds; preserve each named participant, support and visible result: ${JSON.stringify(events)}` : "") };
 }
 
+export function shotSoundDirection(shot: Record<string, any>) {
+  if (shot.musicVideo) return "";
+  const sound = shot.creativeBrief?.sound ?? shot.advertising?.sound;
+  return sound ? `本镜环境声与动效：${sound}。仅在本镜实际发生的声源动作处发声，保留指定底声；不补演前镜声响或添加未安排的人声、配乐。` : "";
+}
+
 export const cameraDirectionPlanning = "每镜先设计起幅、触发、主体路径、相机路径和结束构图，明确最终必须留在画内的主体及部位；固定机位是有效设计。camera.design.cameraPath与唯一执行时间线是运镜执行依据，camera.motion及technique须同步一致，不保留默认static与推进冲突、不混用背后跟拍与后退跟拍，不用手腿等含混部位或不存在的双人构图。technique会发送给模型，写当前镜头实际方法，不堆术语。时间线存在时timing只作制作记录，运动触发与停止秒数必须写入时间线。生成前读compiled.prompt核对起幅、路径、目标部位、停止点和参考的真实控制能力，修正规格后再编译；不能用优先级声明掩盖冲突。生成后完整播放，按motionPlan的cameraStart/cameraPath/cameraEnd记录实际时间点与构图差异，目标部位出画或落点错误不能记通过。正式选片沿用明确采用版本，不以任务最后完成代替选择。";
 
-export const shotContinuityPlanning = "先把场景组织为刺激、行动、结果和反应，再拆成有观看理由的镜头。每镜保存 continuity:{mode,reason,visual,audio}：opening仅序列首镜；continuous为同机位连续动作，coverage为换机位/正反打/反应，二者须用continuityFromShotId指定更早的承接镜头；parallel为平行叙事，可指定本支线更早镜头；ellipsis为时空跳跃；montage为意象/音乐关联。后三者不能机械继承成片紧邻镜头的状态。reason说明为什么此处切与新信息的因果，visual写动作阶段、视线、空间或视觉母题，audio写声音如何跨切点或明确无声，不新增对白。先规划整场、核对分镜图的空间与起态，授权内由助手完成，不再让用户确认技术字段。continuous等待前镜已采用且审看的真实视频，productionSpec(continuationFrame)从实际剪出位置取接戏帧，检查采用后作为本镜真实首帧；coverage按共享空间换机位，不复制前镜构图，其视频仍要等承接状态有效。只并行生成没有实际接戏依赖的素材。提示词只执行本镜动作，切镜动机及声音桥留给剪辑，不生成额外场景。镜内稍后才出现的出镜资产写入 initiallyHiddenAssetIds，在 camera.design.start 写明此前看得见什么。听到某个词才有反应时，在对应 creativeBrief.dialogue.lines[].reactions 绑定 listenerId、原词 cue 及可见的 before、after。生成时长与实际剪入时长分开，避免每段重新起势、完整收尾；用现有readEdit/previewCut/set_cut/soundBridge按实际素材完成连接，禁止靠批量溶解遮盖事件断裂。未连播看听不能宣称接缝合格，粗剪不等于完成作品。";
+export const shotContinuityPlanning = "先把场景组织为刺激、行动、结果和反应，再拆成有观看理由的镜头。每镜保存 continuity:{mode,reason,visual,audio}：opening仅序列首镜；continuous为同机位连续动作，coverage为换机位/正反打/反应，二者须用continuityFromShotId指定更早的承接镜头；parallel为平行叙事，可指定本支线更早镜头；ellipsis为时空跳跃；montage为意象/音乐关联。后三者不能机械继承成片紧邻镜头的状态。reason说明为什么此处切与新信息的因果，visual写动作阶段、视线、空间或视觉母题，audio写声音如何跨切点或明确无声，不新增对白。关键剪点先成对设计：选一个观众要跟随的接触点、轮廓、视线或声音。前镜 camera.design.end 写剪出时可见的动作阶段与方向，后镜 camera.design.start 写从哪一阶段、哪个位置接入；产品使用镜在 interactions 的 force、support、endState 中说明谁在施力、谁只承托，以及材质实际怎样变化。声音引发反应时，在 continuity.audio 写剪点前后次序，在 creativeBrief.sound 分镜写本镜实际声源、次数或仅底声；让落物镜负责撞击，反应镜只提供反应。同一事件的全景和细节可留重叠素材，剪入后动作只发生一次。跨场匹配只延续选定线索。先规划整场、核对分镜图的空间与起态，授权内由助手完成，不再让用户确认技术字段。continuous等待前镜已采用且审看的真实视频，productionSpec(continuationFrame)从实际剪出位置取接戏帧，检查采用后作为本镜真实首帧；coverage按共享空间换机位，不复制前镜构图，其视频仍要等承接状态有效。只并行生成没有实际接戏依赖的素材。提示词只执行本镜动作，切镜动机及声音桥留给剪辑，不生成额外场景。镜内稍后才出现的出镜资产写入 initiallyHiddenAssetIds，在 camera.design.start 写明此前看得见什么。听到某个词才有反应时，在对应 creativeBrief.dialogue.lines[].reactions 绑定 listenerId、原词 cue 及可见的 before、after。生成时长与实际剪入时长分开，避免每段重新起势、完整收尾；用现有readEdit/previewCut/set_cut/soundBridge按实际素材完成连接，禁止靠批量溶解遮盖事件断裂。原声多出音乐、人声或重复撞击时，先保留合格画面；无须保留同期对白的镜头，可在剪辑中替换问题声音，用同场底声铺过剪点、把一条独立动效对准实际接触帧。须保留同期人声时只处理可分离的音轨。未连播看听不能宣称接缝合格，粗剪不等于完成作品。";
 
 export function qualityReviewPlan(shot: Record<string, any>, type: "keyframe" | "take" = "take") {
   const duration = Number(shot.generationDuration ?? shot.duration);
@@ -181,7 +187,7 @@ export function qualityReviewPlan(shot: Record<string, any>, type: "keyframe" | 
     ...motionBeats.map((beat: any, index: number) => ({ id: `beat${index}`, start: beat.start, end: beat.end,
       criterion: `${beat.description}；${beat.transition === "cut" ? "检查切点前后姿态、持物、视线和运动方向" : "检查动作持续推进，无无故停顿、复位或隐藏切镜"}` })),
     ...(shot.interactions ?? []).map((event: any, index: number) => ({ id: `contact${index}`, start: event.start, end: event.end,
-      criterion: `${event.assetIds.join("、")}：${event.approach} → ${event.contactAt}s ${event.contact}；受力 ${event.force}；承托 ${event.support}；释放 ${event.release}；结果 ${event.endState}` })),
+      criterion: `${event.assetIds.join("、")}：${event.approach} → ${event.contactAt}s ${event.contact}；核对实际施力者、受力方向与材质响应 ${event.force}；承托 ${event.support}；释放 ${event.release}；结果 ${event.endState}` })),
     ...(shot.creativeBrief?.combat?.beats ?? []).map((beat: any, index: number) => ({ id: `combat${index}`,
       start: motionBeats[beat.timelineIndex]?.start ?? 0, end: motionBeats[beat.timelineIndex]?.end ?? duration,
       criterion: `${beat.attackerId} → ${beat.defenderId}：${beat.action} → ${beat.reaction} → ${beat.endState}；其他人物 ${beat.supportingAction}。检查因果、速度、位移、遮挡及接触，不能以身份稳定代替动作达标。` })),
@@ -203,7 +209,7 @@ export function finalReviewFields(kind: string, lipSync: boolean, music: boolean
   return [
     ["surface", "皮肤、头发与商品材质"], ["motion", "肢体、动作受力与手物接触"],
     ["lighting", "场景光源、曝光与光色"], ["continuity", "人物、服装、空间与动作阶段连续"],
-    ["sound", "对白、环境声、音画同步与接缝"], ["narrative", "事件、信息或关系推进"],
+    ["sound", "按原声核对声源、接触与声响的先后、跨切重复及意外人声配乐"], ["narrative", "事件、信息或关系推进"],
     ["performance", "角色目的、触发、反应与调度"], ["dialogueCoverage", "原文台词、说话人与声音通道"],
     ["editing", "节奏、留白与邻镜连接"], ["composition", "构图与视觉主次"], ["color", "整片色调、肤色与产品本色"],
     ...(lipSync ? [["lipSync", "画内对白或演唱的逐字口型"]] : []),

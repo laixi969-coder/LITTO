@@ -11,7 +11,7 @@ import type { ShotInput } from "./schema.ts";
 import { cameraDirectionIssues, creativeDirectionIssues } from "./creativeDirection.ts";
 import { adContext, adShotIssues, sequenceKindSchema } from "./adDirection.ts";
 import { checkPair, continuityPlanningIssues } from "./continuity.ts";
-import { characterPerformanceDirection, isStylizedPrompt, photographicVisualBrief, physicalInteractionPlan, stylizedMedium, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
+import { characterPerformanceDirection, isStylizedPrompt, photographicVisualBrief, physicalInteractionPlan, shotSoundDirection, stylizedMedium, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
 import { musicSource } from "./music.ts";
 import { cleanVisualDefaults, characterReferenceUse, effectiveLook, lookReferenceBindings } from "./visualDefaults.ts";
 import { compileTechniqueDirection, techniqueIssues, techniquePlan } from "@toonflow/tool-media-generation/filmTechniques";
@@ -377,6 +377,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         repair: extra.repair?.note ?? "",
     };
     if (kind === "video") {
+        sections.audio = shotSoundDirection(shot);
         if (reactions.length) sections.dialogue += "\n听者的表演提示（只说上列原句）：\n" + reactions.map(reaction =>
             `第${reaction.lineNumber}句，${assetName(reaction.listenerId)}保持${reaction.before}，听清“${reaction.cue}”后才${reaction.after}。`).join("\n");
         if (initiallyHidden.size) sections.shotConnection = J([sections.shotConnection, `起幅时尚不可见：${[...initiallyHidden].map(assetName).join("、")}。只在本镜规定的入画或揭示动作之后看清。`]);
@@ -480,7 +481,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     const interaction = physicalInteractionPlan(kind === "image" ? { ...shot, camera: undefined, musicVideo: undefined, interactions: undefined }
         : { ...shot, interactions: shot.interactions?.map((event: any) => ({ ...event, assetIds: event.assetIds.map(assetName) })) });
     if (interaction.required) {
-        sections.objectInteraction = kind === "video" ? interaction.instruction.replace(/^[^\n]*/, "保持物体形状、位置和接触连续，按计划完成接触、交接和释放。") : "Preserve the reference object's geometry, openings and support surfaces. Show the actual interaction opening or contact surface clearly enough to establish the planned action; do not invent an opening or hide impossible contact.";
+        sections.objectInteraction = kind === "video" ? interaction.instruction : "Preserve the reference object's geometry, openings and support surfaces. Show the actual interaction opening or contact surface clearly enough to establish the planned action; do not invent an opening or hide impossible contact.";
         warnings.push("物体交互预检：核对参考与起始画面中的真实入口、承托面、尺寸和动作路径；文字约束不代表视觉已核实。结果需检查接近、接触、进入或交接及释放后的承托，无法看清时不得记为通过。");
     }
     // 整片弧线和参考研究留给导演；执行只取当前节拍及已采用的统一视觉关系。
@@ -489,7 +490,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         const beat = direction.emotionalArc.find((beat: { id: string }) => beat.id === shot.advertising?.beatId);
         const { motion, ...appearanceRules } = direction.visualRules;
         sections.adDirection = JSON.stringify({ visualRules: kind === "video" ? direction.visualRules : appearanceRules, avoid: direction.avoid,
-            beat: kind === "video" && beat ? { visibleAction: beat.visibleAction, productBeat: beat.productBeat, sound: beat.sound } : undefined,
+            beat: kind === "video" && beat ? { visibleAction: beat.visibleAction, productBeat: beat.productBeat, sound: sections.audio || musicVideo ? undefined : beat.sound } : undefined,
             productRead: shot.advertising?.productRead,
         });
     }

@@ -181,6 +181,12 @@
               </template>
               <template v-for="cut in item.quality.plan.cuts" :key="cut.id">
                 <p>{{ cut.seconds.toFixed(3) }} 秒 · 邻镜声画交接</p>
+                <p v-if="cut.pairIntent?.outgoingEnd">前镜计划落幅 · {{ cut.pairIntent.outgoingEnd }}</p>
+                <p v-if="cut.pairIntent?.cutToNext">剪出意图 · {{ cut.pairIntent.cutToNext }}</p>
+                <p v-if="cut.pairIntent?.incomingStart">后镜计划起幅 · {{ cut.pairIntent.incomingStart }}</p>
+                <p v-if="cut.pairIntent && cut.continuity?.visual">计划画面衔接 · {{ cut.continuity.visual }}</p>
+                <p v-if="cut.pairIntent && cut.continuity?.audio">计划声音衔接 · {{ cut.continuity.audio }}</p>
+                <p>{{ cut.criterion }}</p>
                 <label>衔接结论<select v-model="qualityDrafts[item.id].cuts[cut.id].verdict"><option value="unverified">未验证</option><option value="pass">已检查通过</option><option value="fail">需要返修</option></select></label>
                 <label>动作阶段、视线方向、光色与声音的实际依据；返修注明问题和保留项<textarea v-model="qualityDrafts[item.id].cuts[cut.id].note" rows="2" /></label>
               </template>

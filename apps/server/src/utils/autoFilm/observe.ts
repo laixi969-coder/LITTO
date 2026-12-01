@@ -147,7 +147,7 @@ export function videoObservationModel() {
   const model = selectedModel("videoReview");
   if (!model) throw new Error("请先配置支持视频与声音理解的视频审阅模型");
   const configured = getConfiguredModel(model.providerId, model.modelId, "videoReview");
-  const key = createHash("sha256").update(JSON.stringify(["dialoguePerformance6", photographicVisualBrief, model, configured.provider.apiUrl, configured.provider.protocol, configured.provider.apiKey])).digest("hex");
+  const key = createHash("sha256").update(JSON.stringify(["productSoundReview7", photographicVisualBrief, model, configured.provider.apiUrl, configured.provider.protocol, configured.provider.apiKey])).digest("hex");
   return { configured, key };
 }
 
@@ -447,7 +447,8 @@ export async function observeVideo(directory: string, taskId: string, projectId:
 对照场内基准分辨反打导致的屏幕方向改变、时间线指定的换光与意外漂光。按戏意观察察觉、确认、行动和未完成动作的承接；MV 对原曲重音，广告对商品本色和交互反馈，漫剧对关键姿势、色块和持帧，纯物镜头只核对物体与光。
 真人表演专项：区分只有嘴动而头颈、躯干冻结，与有目的的屏息、凝视和等待。连续约三秒无变化仅是定位线索，不是自动失败阈值；按实际任务与触发判断，记录时间段、视线对象、身体证据、听者是否在信息到达后回应、台词与动作是否同镜同步、镜尾是否无故复位。起身并不必须用手撑腿或扶手，不得仅因未见手撑就判悬浮；以实际可见的重心转移和身体运动判断，不能把未指定的支撑方式当成必做动作。摄影机运动不算演员活动；不因缺少眨眼、摇头或固定数量动作判失败。脸或身体被遮挡则相应细节unverified；动画、静物、空镜不套真人肌肉要求。结合采用Look核对光质、饱和度、对比和暗部表情可读性，不强改风格、不凭肤质精细判演技通过。
 采用的摄影基准：${photographicVisualBrief}。整洁、无噪、明亮柔光或低对比本身不得判为塑料感，不得建议新增脏污、颗粒或随机瑕疵。皮肤与布料按实际景别判断，不要求中远景逐个毛孔可见；仍须报告被抹平的材质、异常反光和时域变化等实际缺陷。
-必须返回 visualChecks:{surface:{verdict,note},imaging:{verdict,note},lighting:{verdict,note},color:{verdict,note}}。按实际媒介与采用Look检查，不把动画强改真人：surface核对皮肤、头发、衣物、产品材质与动态稳定性；imaging核对焦点、曝光、景深和非预期磨皮、锐化、噪点；lighting核对场景光源、转身受光、阴影和接触；color核对肤色、产品本色、跨镜一致性及实际调色，不能把滤镜描述当已执行。未看清或分辨率不足为unverified，每项note给出实际时间点和证据。目标规格：${JSON.stringify({ worlds: scope.list("worlds", { projectId }), looks: scope.list("looks", { projectId }), sequenceGrade: edit?.grade, shots: placements.map(item => ({ id: item.shot?.id, start: item.start, in: item.in, speed: item.speed, lighting: item.shot && api.shotLighting(item.shot, api.statesOf(scope, item.shot.id).start.lighting), performance: item.shot?.performance, realism: item.shot?.realism, grade: item.shot?.grade })) })}。
+必须返回 visualChecks:{surface:{verdict,note},imaging:{verdict,note},lighting:{verdict,note},color:{verdict,note}}。按实际媒介与采用Look检查，不把动画强改真人：surface核对皮肤、头发、衣物、产品材质与动态稳定性；imaging核对焦点、曝光、景深和非预期磨皮、锐化、噪点；lighting核对场景光源、转身受光、阴影和接触；color核对肤色、产品本色、跨镜一致性及实际调色，不能把滤镜描述当已执行。未看清或分辨率不足为unverified，每项note给出实际时间点和证据。目标规格：${JSON.stringify({ worlds: scope.list("worlds", { projectId }), looks: scope.list("looks", { projectId }), sequenceGrade: edit?.grade, shots: placements.map(item => ({ id: item.shot?.id, start: item.start, in: item.in, speed: item.speed, lighting: item.shot && api.shotLighting(item.shot, api.statesOf(scope, item.shot.id).start.lighting), performance: item.shot?.performance, productRead: item.shot?.advertising?.productRead, sound: item.shot?.musicVideo?.audioDirection ?? item.shot?.creativeBrief?.sound ?? item.shot?.advertising?.sound, realism: item.shot?.realism, grade: item.shot?.grade })) })}。
+有产品受力设计时核对谁施力、哪只手只承托、材质实际怎样变化。有声源设计时，在 storyChecks.sound 与对应 cutReviews 写实际看见接触和听见响声的时间、次数及未安排的人声或配乐；画外或遮挡导致无法确认时说明。
 动作清单不止运镜：beat检查准备、执行、反应、收势和跨节拍持续性；contact检查真实接触、受力、支撑、释放和持物归属；combat检查攻防双方、避让、反应、位移及其他角色作用。遮挡接触、脚部不可见或无法判断受力时不能通过，不以人物未变形代替动作成立。
 必须额外返回 lipSyncReviews:[{id,start,end,faceVisible,verdict,note}]，逐项覆盖以下口型窗口：${JSON.stringify(lipSyncPlan)}。start/end记录实际完整核对的区间；嘴部太小、遮挡或无法辨认则faceVisible:false且unverified，不能凭张嘴判同步。note写真实音节及嘴形对应或偏差；未听清不得猜词。无窗口返回空数组。MV按当前原曲演唱核对，不能因没有对白清单判口型不适用。
 成片也须逐项返回cameraReviews，按每个候选的placements将源镜头时间映射到成片时间，核对剪入后保留的运动，不要求已剪掉的起幅或结束构图出现。若同一候选有多处剪入，全部核对，任一失败不能总体通过。

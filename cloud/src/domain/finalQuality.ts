@@ -8,7 +8,7 @@ import type { Scope } from "../db.ts";
 import { storage } from "../storage.ts";
 import { probeFile, runCmd } from "../media-tools.ts";
 import { bad, conflict, notFound, now, sha256, HttpError } from "../util.ts";
-import { getEdit, nativeDialogueWindows, resolveClip, validateTimeline } from "./nle.ts";
+import { end, getEdit, nativeDialogueWindows, resolveClip, validateTimeline } from "./nle.ts";
 import { adContext, adReadiness, isAdSequence } from "./adDirection.ts";
 import { needsLipSync, requireReviewed, shotFingerprint } from "./realism.ts";
 import { techniquePlan, techniqueVersion } from "@toonflow/tool-media-generation/filmTechniques";
@@ -161,15 +161,22 @@ function finalTechniquePlan(s: Scope, sequenceId: string) {
 export function finalReviewPlan(s: Scope, sequenceId: string) {
   const sequence = s.get("sequences", sequenceId);
   if (!sequence) throw notFound("sequence");
-  const shots = s.list("shots", { sequenceId });
+  const shots = s.list("shots", { sequenceId }, "ord, id");
   const edit = getEdit(s, sequenceId, false);
   const cuts = edit.tracks.filter(track => track.kind === "video" && !track.muted).flatMap(track => {
     const clips = edit.clips.filter(clip => clip.trackId === track.id).sort((a, b) => a.start - b.start);
     return clips.slice(1).map((clip, index) => {
-      const shot = shots.find(item => item.id === clip.shotId);
-      return { id: clip.id, seconds: clip.start, leftShotId: clips[index].shotId, rightShotId: clip.shotId,
+      const left = clips[index];
+      const shotIndex = shots.findIndex(item => item.id === clip.shotId);
+      const shot = shots[shotIndex];
+      const previous = shots[shotIndex - 1];
+      const plannedPair = !!previous && previous.id === left.shotId && clip.start <= end(left) + 0.001;
+      return { id: clip.id, seconds: clip.start, leftShotId: left.shotId, rightShotId: clip.shotId,
         continuity: shot?.continuity ?? null, continuityFromShotId: shot?.continuityFromShotId ?? null,
-        criterion: "连播切点前后并听音：先核对为什么切、事件因果是否读懂，再核对动作阶段、视线、空间与声音。平行叙事按各自事件线检查，时空跳跃按设计动机检查；不能用单帧相似或已添加转场代替。" };
+        pairIntent: plannedPair ? { outgoingEnd: previous.camera?.design?.end, cutToNext: previous.advertising?.cutToNext, incomingStart: shot.camera?.design?.start } : null,
+        criterion: plannedPair
+          ? "对照前镜落幅、剪出意图与后镜起幅，连播听音并记录观众实际跟随的动作、视线、形状或声音，以及后镜揭示的信息。同一事件检查重复或跳步，平行叙事按各自支线核对，时空跳跃按设计动机核对。"
+          : "按时间线上这两段实际素材重新看听。记录切前发生什么、切后看到或听到什么，以及新的连接是否成立。后镜原有接戏关系仅作支线背景。" };
     });
   });
   return { fields: finalReviewFields(sequence.kind ?? "story", shots.some(needsLipSync), shots.some(shot => !!shot.musicVideo)), cuts };

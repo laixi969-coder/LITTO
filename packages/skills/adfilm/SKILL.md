@@ -174,7 +174,7 @@ metadata:
 
 `referenceIds` 只选择已实际分析的参考。品牌片不要求每镜展示产品，但必须有当前品牌/商品的视觉资产作为识别依据；不要虚构标志或包装。
 
-4. 每镜保存 `advertising:{beatId,productRead,cutToNext,sound,pilotKey?}`。`beatId` 指向情绪弧线；`productRead` 写应看清的形体、材质或使用关系，无产品入镜时说明该镜情绪任务；`cutToNext` 写视线、动作、构图或声音怎样连接。`pilotKey` 仅标记先行样镜，每项对应唯一镜头。产品独立镜头也填写 `creativeBrief`，`kind` 可用 `product`；无对白时 `dialogue:{mode:"post",lines:[]}`。产品资产须采用真实权威参考图。
+4. 每镜保存 `advertising:{beatId,productRead,cutToNext,sound,pilotKey?}`。`beatId` 指向情绪弧线；`productRead` 写应看清的形体、材质或使用关系，无产品入镜时说明该镜情绪任务；`cutToNext` 写观众跟着哪个动作、形状或声音看到下一镜的产品信息。关键转场成对看两镜的起落幅，先用最难接的一对试剪。例如侧伸切腰头，前镜留到手边布料刚开始受力，特写从同侧缝线继续拉伸。用 interactions.force 写明躯干侧伸使贴身面料受力，support 写平掌只贴靠，endState 写皱褶如何恢复；复核手指有无改为捏拉。advertising.sound 写本镜实有声源和次数，余音跨切交给 continuity.audio 与剪辑；以原声对照实际接触帧，记录重复或抢先的声音。`pilotKey` 仅标记先行样镜，每项对应唯一镜头。产品独立镜头也填写 `creativeBrief`，`kind` 可用 `product`；无对白时 `dialogue:{mode:"post",lines:[]}`。产品资产须采用真实权威参考图。
 5. 先生成样镜，再 `inspectAdPilot{sequenceId,keyframeId,model?}` 对照真实输出与产品参考检查。随后沿用关键帧采用流程；仅用户明确授权自主选片时可 `agentReview`。`readAdDirection` 的 `readiness.ready` 为真后再铺其余镜头。静帧只检查当前画面能验证的适用项：不入镜的产品项不适用，剪辑、完整动作与镜尾落版留到视频阶段，不能要求起始帧证明整段完成。按 `assessment.blockingChecks` 处理真实阻塞，`advisoryChecks` 仅记录轻微精修建议，`deferredChecks` 与 `notApplicableChecks` 不触发返工。旧检查会按适用项重算，无需为旧总评重复付费重审。用户已采用且无真实阻塞时直接推进，不通过反复调色、修改规格、换样镜标识或清空方案追求所有字段 pass；重做仍须在已授权次数内。样镜实际作为后续静帧 LOOK 输入，模型无法携带时不能静默丢弃；视频从本镜主帧继承视觉基准。
 6. 编译器只传本镜节拍、产品展示与已采用的视觉关系，完整方案和参考研究留给导演；不把整片故事重复塞入每镜。仍须查看实际输出，结构化规格不等于审美通过。方案、产品、样镜或相关规格改变后，旧检查会失效；重新检查后再继续。
    **收敛标准**：主体与产品可识别、核心表达成立、当前阶段可用就推进。轻微色温、留白、纹理与非关键背景偏差默认接受，不自动调色、改规格、重出或再问是否精修。旧报告未分级的非产品审美修订作为可选建议；明确的严重缺陷、产品识别问题与适用项确实未验证继续保留。`assessment.nextAction:continueProduction` 表示推进已授权制作，建议不构成新的待办。用户说“可以了、不重要、继续”后，不换个说法重新打开同一可选问题。只有用户明确要求精修时才处理对应范围；优先完成可看的工作版，再按用户意见迭代。

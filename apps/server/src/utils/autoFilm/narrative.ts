@@ -97,7 +97,7 @@ export async function narrativePlan(task: Pick<AutoFilmTask, "directory" | "proj
       action: shot.action, performance: shot.performance, blocking: shot.blocking, camera: shot.camera, realism: shot.realism, lighting: shot.lighting, grade: shot.grade,
       creativeBrief: shot.creativeBrief, assetIds: shot.assetIds, visibleAssetIds: shot.visibleAssetIds,
       duration: shot.duration, generationDuration: shot.generationDuration, interactions: shot.interactions,
-      continuity: shot.continuity, continuityFromShotId: shot.continuityFromShotId, intendedStateDelta: shot.intendedStateDelta, musicVideo: shot.musicVideo,
+      productRead: shot.advertising?.productRead, sound: shot.advertising?.sound, cutToNext: shot.advertising?.cutToNext, continuity: shot.continuity, continuityFromShotId: shot.continuityFromShotId, intendedStateDelta: shot.intendedStateDelta, musicVideo: shot.musicVideo,
       previousObservation: (() => {
         const previous = shot.continuityFromShotId ? scope.get("shots", shot.continuityFromShotId) : undefined;
         const take = previous?.approvedTakeId ? scope.get("takes", previous.approvedTakeId) : undefined;
@@ -275,6 +275,7 @@ export async function reviewNarrative(snapshot: Awaited<ReturnType<typeof narrat
 先逐场从正文读出关键行动顺序，再对照镜头；不要先为现有镜头找理由。每项 causality.note 必须先写“采用稿顺序：…；分镜/剪辑规划顺序：…”（标镜头ID/标题及剪辑秒数），然后说明相同或具体差异。空间上能接上不代表故事顺序正确；已离开再回到对峙等须有原稿倒叙或新事件依据，不能自行补理由。也不能凭惯常戏剧逻辑把原稿中明确的先后反转。
 若有 execution.generation，必须将其中实际提交的 prompt 与当前镜头逐项核对；压缩后触发、反应顺序、表演时序或跨镜起止状态遗漏、改写时对应项不能通过。
 previousObservation 是明确前镜已采用候选的实际末态，须先对照前镜计划判断是否符合剧情，再核对本镜起态；不得为迁就前镜错误改写后镜或原稿。尚无实际观察时只判断规划，不声称已接戏。
+若依赖产品形变，核对 interactions 的施力者、承托与结果是否吻合 productRead；若以声音触发反应，核对本镜声源与 continuity.audio 的归属及次序，重复生成一次性撞击应指出。
 核对五项：fidelity 检查关键行动的主体、对象、选择、结果及原句是否保留，有无反向改写；causality 检查触发→接收信息→行动/反应→后果的先后及结尾兑现；staging 检查表演是否可见、对手是否收到触发、对白前中后的动作是否匹配；timing 联合读取 performance.timing、camera.design.timing、执行timeline和对白窗口，检查冲突、重复动作或不可能屏时；continuity 对照前镜末态与下一镜起态，检查必要的起身、接近、转身、持物转移或动作阶段是否有依据。
 只指出影响故事理解或执行的缺陷。普通走位、正常反打、画外人物、合理省略不自动算错；不要求把每步都拍出来，也不强制每个小动作的手别、音效或固定停顿。镜头省略若跳过改变阻碍/选择/结果的关键动作，或前镜明确排除了下一镜赖以成立的行动，则需修复。无对白或原曲MV不强加发声与口型；只对明确要生成的对白核对说话人/嘴部覆盖和真实窗口，不以未录音判规划失败。单镜长镜头机位路线须可连续到达，接触/攻防核对接近、响应、接触、释放及位移结果。影调只查世界/Look/lighting/grade的明确冲突，不查审美偏好。
 剪辑证据：edits.cuts 为实际时间线相邻片段，按左右 shotId/shotTitle 查分镜；clip.id只是片段编号，不能当镜头名。视频轨按 start 播放，in/duration/speed 是视频裁切；musicVideo.sourceStart 是原曲入点，绝非视频入点。顺序检查按实际 cuts，不按 shots.ord。startState/endState 是完整分镜的计划状态，不是已观察的视频；有裁切时不能假定计划动作全保留。多轨遮挡、来源不明的media片段须标证据不足，不猜映射。edits unavailable时只审分镜，不宣称剪辑已通过，也不因尚未剪辑而否定分镜规划。允许原稿明确的倒叙、平行叙事及无叙事演唱。

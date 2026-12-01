@@ -146,6 +146,7 @@ const directionText = z.string().trim().min(1).max(2000);
 export const creativeBriefSchema = z.object({
     kind: z.enum(["combat", "performance", "establishing", "product"]),
     intent: directionText.describe("本镜使观众理解或感受到什么、既定行动带来什么变化；氛围与非剧情段按自身目标，不擅加反转"),
+    sound: directionText.optional().describe("本镜实际环境声与动效，包括声源、触发、次数或仅保留的底声；跨镜剪辑安排写 continuity.audio"),
     visualPayoff: directionText.describe("实际要看清的证据、互动或视觉关系及揭示时机；关键帧只准备触发前观看关系，不提前呈现后续结果"),
     combat: z.object({
         dramaticTurn: directionText,
