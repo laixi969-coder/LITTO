@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
-import { realpath, stat, mkdir, readdir, lstat, rm, rmdir, readFile } from "@toonflow/file";
+import { basename, dirname, relative, resolve } from "node:path";
+import { stat, mkdir, readdir, lstat, rm, rmdir, readFile } from "@toonflow/file";
 import { z } from "zod";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CanvasContext } from "@toonflow/tools-scaffold/runtime";
@@ -8,9 +8,12 @@ import type { McpTool } from "@toonflow/mcp";
 import { createAgentTools } from "@/agent/tools";
 import { run as runAgent } from "@/agent";
 import conf from "@/utils/conf";
+import { withAccountMcpSignal } from "@/utils/mcp/account";
 import { callControl, getConnection, listConnections } from "@/utils/mcp/control";
 import { appOperations, runAppOperation } from "@/utils/mcp/operations";
 import { listTools } from "@/utils/plugins/tools";
+import { authEnabled, currentTenant, workspacesRoot } from "@/utils/tenant";
+import { resolveWorkspaceDirectory } from "@/utils/workspace";
 import { isWithin, lockWorkspaceFiles, protectWorkspaceRoot, renameWorkspaceFile, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 
 const targetSchema = z.strictObject({ connectionId: z.uuid().optional(), directory: z.string().min(1).max(4096).optional(), canvasId: z.string().min(1).max(256).optional() });
@@ -22,15 +25,9 @@ for (const key of ["settings.mcp.enabled", "settings.mcp.token"] as const) conf.
 });
 
 async function resolveDirectory(directory?: string) {
-  if (!directory || !isAbsolute(directory)) throw new Error("请在 target.directory 指定绝对工作目录，或先打开项目");
-  const path = await realpath(directory);
-  if (!(await stat(path)).isDirectory()) throw new Error("工作目录不是文件夹");
-  const desktop = ["win32", "darwin"].includes(process.platform) && (process.env.NODE_ENV === "dev" || process.env.toonflowDesktop === "1");
-  if (!desktop) {
-    const root = await realpath(resolve(dirname(conf.path), "workspaces"));
-    if (!isWithin(root, path)) throw new Error("服务器部署只能使用 data/workspaces 内的工作区");
-  }
-  return path;
+  if (!directory) throw new Error("请在 target.directory 指定绝对工作目录，或先打开项目");
+  const desktop = !authEnabled() && ["win32", "darwin"].includes(process.platform) && (process.env.NODE_ENV === "dev" || process.env.toonflowDesktop === "1");
+  return resolveWorkspaceDirectory(directory, desktop);
 }
 
 async function resolveTarget(target: z.infer<typeof targetSchema> = {}, requireDirectory = true) {
@@ -94,19 +91,30 @@ async function assertFileNotOpen(directory: string, path: string) {
   }
 }
 
+const canvasReads = new Set(["getCanvas", "findCanvasNodes", "getCanvasNodes", "getCanvasEdges", "getNodeTools"]);
+const fileReads = ["list", "readBinary", "readText"] as const;
+const fileWrites = ["mkdir", "rename", "remove", "writeBinary", "writeText"] as const;
+
 export async function getMcpTools(): Promise<McpTool[]> {
   const authorizationSignal = authorizationController.signal;
+  const accounts = authEnabled();
+  const tenant = currentTenant();
+  if (accounts && !tenant) throw new Error("缺少 MCP 工作区身份");
+  const canEdit = !accounts || !!tenant && ["OWNER", "ADMIN", "EDITOR"].includes(tenant.role);
+  // 账号凭证只开放画布、文档和工作区文件，平台插件及模型配置仍通过应用管理。
+  const pluginNames = accounts ? ["canvas"] : undefined;
   let pluginError: string | undefined;
   const tools: McpTool[] = [{
     name: "getAppState", description: "列出连接的 MILI MILI 页面及其 connectionId、工作目录、画布、项目列表和节点能力。多个页面时必须用 target.connectionId 明确操作对象；无页面连接时只有显式 target.directory 的服务端工具可用。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async execute() {
-      const workspaceRoot = resolve(dirname(conf.path), "workspaces");
+      const workspaceRoot = workspacesRoot();
       await mkdir(workspaceRoot, { recursive: true });
       return { connections: listConnections(), workspaceRoot, ...(pluginError ? { pluginError } : {}) };
     },
   }];
   for (const [name, schema] of Object.entries(uiSchemas)) {
+    if ((accounts && ["getSettings", "updateSettings"].includes(name)) || (!canEdit && name !== "getDocument")) continue;
     tools.push(wrapTool(name, uiDescriptions[name as keyof typeof uiSchemas], z.toJSONSchema(schema), async (input, target, signal) => {
       const args = schema.parse(input);
       const { connection, directory } = await resolveTarget(target, !["openProject", "getSettings", "updateSettings"].includes(name));
@@ -118,11 +126,12 @@ export async function getMcpTools(): Promise<McpTool[]> {
   }
   const canvasStub: CanvasContext = { id: "mcp", tools: [], async call() { throw new Error("尚未绑定画布"); } };
   // ACT: 插件损坏时仍保留应用管理工具，允许读取错误并修复插件。
-  const definitions = await createAgentTools(dirname(conf.path), canvasStub).catch(error => {
-    pluginError = error instanceof Error ? error.message : String(error);
+  const definitions = await createAgentTools(accounts ? workspacesRoot() : dirname(conf.path), canvasStub, undefined, undefined, pluginNames).catch(error => {
+    pluginError = accounts ? "画布工具加载失败" : error instanceof Error ? error.message : String(error);
     return [];
   });
   for (const definition of definitions) {
+    if (!canEdit && !canvasReads.has(definition.name)) continue;
     if (tools.some(tool => tool.name === definition.name)) throw new Error(t`MCP 工具名称重复：${definition.name}`);
     tools.push(wrapTool(definition.name, [definition.description, ...(definition.promptGuidelines ?? [])].join("\n"), definition.parameters, async (args, target, signal) => {
       const { connection, directory } = await resolveTarget(target);
@@ -131,8 +140,9 @@ export async function getMcpTools(): Promise<McpTool[]> {
         id: connection.state.canvasId ?? "mcp", tools: connection.state.tools,
         call: (request, callSignal) => callControl(connection.id, request.name, request.args, callSignal ?? signal, directory),
       } : undefined;
-      const current = (await createAgentTools(directory!, canvas)).find(tool => tool.name === definition.name);
+      const current = (await createAgentTools(directory!, canvas, undefined, signal, pluginNames)).find(tool => tool.name === definition.name);
       if (!current) throw new Error("工具已禁用，或所需 MILI MILI 页面未连接，请重新读取工具列表");
+      signal.throwIfAborted();
       // ACT: 现有插件依赖 createTools 注入的宿主能力；MCP 没有 Pi 对话，访问会话能力时明确报错。
       const context = new Proxy({ cwd: directory, mode: "rpc", hasUI: false, model: undefined, signal }, {
         get(value, key) { if (Reflect.has(value, key)) return Reflect.get(value, key); throw new Error(t`MCP 不提供内置 Agent 会话能力：${String(key)}`); },
@@ -141,23 +151,29 @@ export async function getMcpTools(): Promise<McpTool[]> {
     }));
   }
   const fileSchema = z.strictObject({
-    action: z.enum(["list", "mkdir", "rename", "remove", "readBinary", "writeBinary"]), path: z.string().max(4096).default(""),
+    action: z.enum(canEdit ? [...fileReads, ...fileWrites] : fileReads), path: z.string().max(4096).default(""),
     target: z.string().max(4096).optional(), recursive: z.boolean().default(false),
     base64: z.string().max(28_000_000).base64().optional(), exclusive: z.boolean().default(true),
+    text: z.string().max(256 * 1024).optional(),
   });
-  tools.push(wrapTool("workspaceFiles", "列出、创建目录、重命名或删除工作区文件；readBinary/writeBinary通过base64传输不超过20MB的媒体，写入默认不覆盖。文本读写复用已启用的文件工具；打开中的画布或文档必须通过专门工具修改。", z.toJSONSchema(fileSchema, { io: "input" }), async (input, target, signal) => {
+  tools.push(wrapTool("workspaceFiles", "按当前权限列出或操作工作区文件。readText/writeText 读写 UTF-8 文本，readBinary/writeBinary 通过 base64 传输文件。写入默认不覆盖；打开中的画布或文档必须通过专门工具修改。", z.toJSONSchema(fileSchema, { io: "input" }), async (input, target, signal) => {
     const args = fileSchema.parse(input);
     const workspaceTool = (await listTools()).find(tool => tool.name === "workspace");
     if (!workspaceTool?.enabled || workspaceTool.loadError) throw new Error("工作区文件工具未启用或加载失败");
-    if (!["list", "readBinary"].includes(args.action) && "readOnly" in workspaceTool.config && workspaceTool.config.readOnly === true) throw new Error("当前工作区文件工具为只读模式");
+    const reading = args.action === "list" || args.action === "readBinary" || args.action === "readText";
+    if (!reading && "readOnly" in workspaceTool.config && workspaceTool.config.readOnly === true) throw new Error("当前工作区文件工具为只读模式");
     const { directory } = await resolveTarget(target);
     const source = await resolveWorkspacePath(directory!, args.path);
     signal.throwIfAborted();
     if (args.action === "list") return (await readdir(source.path, { withFileTypes: true })).filter(item => item.isFile() || item.isDirectory()).map(item => ({ name: item.name, type: item.isDirectory() ? "directory" : "file" }));
-    if (args.action === "readBinary") {
+    if (reading) {
       const info = await stat(source.path);
-      if (!info.isFile() || info.size > 20 * 1024 * 1024) throw new Error("文件必须是不超过20MB的普通文件");
-      return { path: args.path, base64: (await readFile(source.path, { signal })).toString("base64") };
+      const text = args.action === "readText";
+      const maxBytes = text ? 256 * 1024 : 20 * 1024 * 1024;
+      if (!info.isFile() || info.size > maxBytes) throw new Error(text ? "文本必须是 256 KiB 以内的普通文件" : "文件必须是不超过 20 MB 的普通文件");
+      const content = await readFile(source.path, { signal });
+      if (content.length > maxBytes) throw new Error("文件超过本次读取上限");
+      return text ? { path: args.path, text: content.toString("utf8") } : { path: args.path, base64: content.toString("base64") };
     }
     protectWorkspaceRoot(directory!, source.path);
     await assertFileNotOpen(directory!, args.path);
@@ -169,11 +185,15 @@ export async function getMcpTools(): Promise<McpTool[]> {
     }
     const release = lockWorkspaceFiles([source.path, ...(destination ? [destination.path] : [])]);
     try {
+      signal.throwIfAborted();
       if (args.action === "writeBinary") {
         if (args.base64 === undefined) throw new Error("写入二进制文件需要 base64");
         const bytes = Buffer.from(args.base64, "base64");
         if (bytes.length > 20 * 1024 * 1024) throw new Error("文件不能超过20MB");
         await writeWorkspaceFile(source.path, bytes, args.exclusive);
+      } else if (args.action === "writeText") {
+        if (args.text === undefined || Buffer.byteLength(args.text) > 256 * 1024) throw new Error("写入需要提供 256 KiB 以内的文本");
+        await writeWorkspaceFile(source.path, args.text, args.exclusive);
       } else if (args.action === "mkdir") await mkdir(source.path);
       else if (destination) await renameWorkspaceFile(source.path, destination.path);
       else if ((await lstat(source.path)).isDirectory() && !args.recursive) await rmdir(source.path);
@@ -181,6 +201,7 @@ export async function getMcpTools(): Promise<McpTool[]> {
     } finally { release(); }
     return { success: true };
   }));
+  if (accounts) return authorizeTools(tools, authorizationSignal);
   tools.push(wrapTool("listAppOperations", "按需查询插件、媒体供应商、素材库和 Agent 历史管理操作及其参数。先查询 schema，再调用 appOperation。", z.toJSONSchema(z.strictObject({ name: z.string().optional() })), async args => {
     return appOperations.filter(item => !args.name || item.name === args.name).map(({ name, description, parameters, path }) => {
       const schema = z.toJSONSchema(parameters);
@@ -229,12 +250,16 @@ export async function getMcpTools(): Promise<McpTool[]> {
     });
     return { sessionFile, text: [...blocks.values()].join("\n") };
   }));
+  return authorizeTools(tools, authorizationSignal);
+}
+
+function authorizeTools(tools: McpTool[], authorizationSignal: AbortSignal): McpTool[] {
   return tools.map(tool => ({
     ...tool,
     execute(input, signal) {
       const requestSignal = AbortSignal.any([signal, authorizationSignal]);
       requestSignal.throwIfAborted();
-      return tool.execute(input, requestSignal);
+      return withAccountMcpSignal(requestSignal, guarded => tool.execute(input, guarded));
     },
   }));
 }

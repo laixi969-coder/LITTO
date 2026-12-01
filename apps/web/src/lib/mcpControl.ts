@@ -5,6 +5,7 @@ import type { NodeToolInfo } from "@toonflow/tools-scaffold/runtime";
 import { invalidateNodeModels } from "@toonflow/nodes-scaffold/nodeAi";
 import { saveSettings, settings } from "@/stores/settings";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { getMe, isAuthDisabled } from "@/lib/session";
 
 type ControlCall = { type: "call"; callId: string; name: string; args: Record<string, unknown>; directory?: string };
 type WorkspaceControl = {
@@ -13,6 +14,7 @@ type WorkspaceControl = {
   flushSave(): Promise<void>;
 };
 const workspaceControl = shallowRef<WorkspaceControl>();
+export const accountMcpEnabled = shallowRef(false);
 
 export function registerWorkspaceControl(control: WorkspaceControl) {
   workspaceControl.value = control;
@@ -55,11 +57,21 @@ export function useMcpControl() {
     for (const controller of calls.values()) controller.abort(new Error("工作区已切换，本次调用已停止"));
   }, { flush: "sync" });
 
+  const account = !isAuthDisabled();
+  if (account && getMe()) {
+    void fetch("/api/mcp/status", { headers: { "x-toonflow-workspace": "1" } }).then(async response => {
+      if (!response.ok) return;
+      const { data } = await response.json();
+      accountMcpEnabled.value = data?.enabled === true;
+    }).catch(() => {});
+  }
+
   watch(() => {
+    if (account) return accountMcpEnabled.value;
     const config = settings.value.mcp as { enabled?: boolean; token?: string } | undefined;
     return config?.enabled === true && config.token ? config.token : "";
-  }, (token, _previous, onCleanup) => {
-    if (!token) return;
+  }, (authorization, _previous, onCleanup) => {
+    if (!authorization) return;
     const lifetime = new AbortController();
     let reconnect: ReturnType<typeof setTimeout> | undefined;
     onCleanup(() => {
@@ -72,7 +84,8 @@ export function useMcpControl() {
       const connectionId = crypto.randomUUID();
       const connection = new AbortController();
       const signal = AbortSignal.any([lifetime.signal, connection.signal]);
-      const headers = { Authorization: `Bearer ${token}`, "x-toonflow-workspace": "1" };
+      const headers: Record<string, string> = { "x-toonflow-workspace": "1" };
+      if (typeof authorization === "string") headers.Authorization = `Bearer ${authorization}`;
       let revision = 0;
       async function post(path: "state" | "result", body: object, callSignal?: AbortSignal) {
         const response = await fetch(`/api/mcp/control/${path}`, {
@@ -158,6 +171,10 @@ export function useMcpControl() {
       }
       try {
         const response = await fetch(`/api/mcp/control/events?connectionId=${encodeURIComponent(connectionId)}`, { headers: { ...headers, "Accept-Language": locale.value }, signal });
+        if (account && [401, 403, 409].includes(response.status)) {
+          accountMcpEnabled.value = false;
+          return;
+        }
         if (!response.ok || !response.body) throw new Error(`MCP 连接失败（${response.status}）`);
         stopState = watch(() => JSON.stringify(getState()), state => {
           void post("state", { state: JSON.parse(state) }).catch(error => { if (!signal.aborted) connection.abort(error); });

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { rm, readdirSync, lstatSync } from "@toonflow/file";
 import { error } from "@/lib/responseFormat";
 import { authEnabled, tenantDir, tenantStore, type Tenant } from "@/utils/tenant";
+import type { Auth } from "../../../../cloud/src/embed";
 
 /**
  * MILI MILI cloud layer (accounts, workspaces, credit ledger, admin, domain APIs) lives in /cloud and is mounted into this Express app:
@@ -61,7 +62,11 @@ function tenantOf(req: Request): Tenant | null {
   const workspaceId = mediaRead && typeof req.query.workspaceId === "string" ? req.query.workspaceId : req.get("x-workspace-id");
   const auth = embed!.resolveSession(embed!.tokenFromHeaders({ authorization: req.get("authorization"), cookie: req.get("cookie") }), workspaceId);
   if (auth && mediaRead && typeof req.query.userId === "string" && req.query.userId !== auth.user.id) throw new Error("账号已切换，请重新打开项目");
-  return auth && { userId: auth.user.id, email: auth.user.email, isAdmin: auth.user.isAdmin, workspaceId: auth.workspaceId, role: auth.role };
+  return auth && tenantFromAuth(auth);
+}
+
+export function tenantFromAuth(auth: Auth): Tenant {
+  return { userId: auth.user.id, email: auth.user.email, isAdmin: auth.user.isAdmin, workspaceId: auth.workspaceId, role: auth.role };
 }
 
 /** Everything under /api needs a valid cloud session; the request then runs inside the caller's tenant context. */
@@ -110,9 +115,10 @@ export function requireWriteRole(req: Request, res: Response, next: NextFunction
   if (!current) return res.status(401).json(error("请先登录", null, 401));
   if (current.userId !== tenant.userId || current.workspaceId !== tenant.workspaceId || current.role !== tenant.role || current.isAdmin !== tenant.isAdmin) return res.status(409).json(error("权限已改变，请刷新后重试", null, 409));
   const path = req.path.toLowerCase().replace(/\/+$/, "");
-  const readOnlyPost = req.method === "POST" && (["/ai/media/estimate", "/ai/media/preflight"].includes(path)
+  const readOnlyPost = req.method === "POST" && (["/ai/media/estimate", "/ai/media/preflight", "/mcp/control/state", "/mcp/control/result", "/mcp/credential/issue"].includes(path)
     || path === "/ai/media/blocking" && req.body?.save === false);
-  if (tenant.role === "VIEWER" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !readOnlyPost) {
+  const ownCredential = req.method === "DELETE" && path === "/mcp/credential/revoke";
+  if (tenant.role === "VIEWER" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !readOnlyPost && !ownCredential) {
     return res.status(403).json(error("只读成员不能修改工作区或执行任务", null, 403));
   }
   next();

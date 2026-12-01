@@ -3,7 +3,8 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import conf from "@/utils/conf";
 import { maskSecrets } from "@/utils/secrets";
-import { authEnabled } from "@/utils/tenant";
+import { browserSession } from "@/utils/mcp/account";
+import { authEnabled, currentTenant } from "@/utils/tenant";
 import { isLocalWorkspaceRequest } from "@/utils/workspace";
 
 export const controlStateSchema = z.object({
@@ -19,7 +20,7 @@ export const controlStateSchema = z.object({
 
 type ControlState = z.infer<typeof controlStateSchema>;
 type ControlResult = { result?: unknown; error?: string };
-type Connection = { id: string; state: ControlState; revision: number; response: Response; pending?: { id: string; finish(result: ControlResult): void } };
+type Connection = { id: string; owner: string; state: ControlState; revision: number; response: Response; isCurrent?: () => boolean; pending?: { id: string; finish(result: ControlResult): void } };
 // ACT: 控制连接只属于当前单进程，重连重新注册，不持久化运行中的命令。
 const connections = new Map<string, Connection>();
 
@@ -75,32 +76,56 @@ export function maskAppSettings(req: Request, settings: Record<string, unknown>)
 
 export function assertControlRequest(req: Request) {
   assertAppRequest(req);
+  if (authEnabled()) {
+    const session = browserSession(req);
+    if (!session.isCurrent()) throw Object.assign(new Error("请先在当前工作区开启 MCP"), { status: 403 });
+    return session.isCurrent;
+  }
   if (!authorizeMcp(req)) throw Object.assign(new Error("MCP 未开启或访问凭证无效"), { status: 403 });
 }
 
+function connectionOwner() {
+  const tenant = currentTenant();
+  if (!authEnabled()) return "local";
+  if (!tenant) throw Object.assign(new Error("缺少工作区身份"), { status: 403 });
+  return JSON.stringify([tenant.userId, tenant.workspaceId]);
+}
+
+function ownedConnections() {
+  const owner = connectionOwner();
+  return [...connections.values()].filter(connection => connection.owner === owner && (connection.isCurrent?.() ?? true));
+}
+
 export function listConnections() {
-  return [...connections.values()].map(({ id, state }) => ({ id, state }));
+  return ownedConnections().map(({ id, state }) => ({ id, state }));
 }
 
 export function getConnection(id?: string, directory?: string) {
   if (id) {
     const connection = connections.get(id);
-    if (!connection) throw new Error("MILI MILI 页面已断开，请重新调用 getAppState");
+    if (!connection || connection.owner !== connectionOwner() || connection.isCurrent && !connection.isCurrent()) {
+      throw Object.assign(new Error("MILI MILI 页面已断开，请重新调用 getAppState"), { status: 404 });
+    }
     return connection;
   }
-  const matches = [...connections.values()].filter(item => !directory || item.state.directory === directory);
+  const matches = ownedConnections().filter(item => !directory || item.state.directory === directory);
   if (matches.length > 1) throw new Error("存在多个 MILI MILI 页面，请用 target.connectionId 指定操作目标");
   return matches[0];
 }
 
-export function connectControl(id: string, response: Response) {
+export function connectControl(id: string, response: Response, isCurrent?: () => boolean) {
   if (connections.has(id)) throw Object.assign(new Error("控制连接已存在"), { status: 409 });
-  const connection: Connection = { id, response, revision: 0, state: { directory: null, canvasId: null, panel: "home", projectList: [], tools: [] } };
+  const owner = connectionOwner();
+  if (isCurrent && ownedConnections().length >= 8) throw Object.assign(new Error("当前工作区已连接过多页面"), { status: 429 });
+  const connection: Connection = { id, owner, response, isCurrent, revision: 0, state: { directory: null, canvasId: null, panel: "home", projectList: [], tools: [] } };
   response.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   response.flushHeaders();
   connections.set(id, connection);
   response.write(`data: ${JSON.stringify({ type: "ready" })}\n\n`);
-  const heartbeat = setInterval(() => response.write(": keepalive\n\n"), 20000);
+  const heartbeat = setInterval(() => {
+    if (isCurrent && !isCurrent()) response.end();
+    else response.write(": keepalive\n\n");
+  }, 20000);
   const socket = response.socket;
   const close = () => {
     clearInterval(heartbeat);
@@ -111,6 +136,13 @@ export function connectControl(id: string, response: Response) {
   };
   response.once("close", close);
   socket?.once("close", close);
+}
+
+export function closeOwnControls() {
+  const owner = connectionOwner();
+  for (const connection of connections.values()) {
+    if (connection.owner === owner) connection.response.end();
+  }
 }
 
 export function updateControlState(id: string, revision: number, state: ControlState) {
@@ -153,6 +185,7 @@ export function callControl(connectionId: string, name: string, args: Record<str
 }
 
 for (const key of ["settings.mcp.enabled", "settings.mcp.token"] as const) conf.onDidChange(key, () => {
+  if (authEnabled()) return;
   for (const connection of connections.values()) {
     connection.pending?.finish({ error: "MCP 设置已修改，控制命令已取消" });
     connection.response.end();

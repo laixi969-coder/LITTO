@@ -19,7 +19,7 @@
             <keep-alive include="personalization">
               <component
                 :is="activePanel.component"
-                v-bind="activePanel.id === 'videoReviewModel' ? { visible, purpose: 'videoReview' } : ['pluginMarket', 'languageModel', 'mediaModel', 'personalization'].includes(activePanel.id) ? { visible } : {}" />
+                v-bind="activePanel.id === 'videoReviewModel' ? { visible, purpose: 'videoReview' } : ['pluginMarket', 'languageModel', 'mediaModel', 'personalization', 'mcp'].includes(activePanel.id) ? { visible } : {}" />
             </keep-alive>
           </transition>
         </div>
@@ -45,9 +45,9 @@ import {
   IconSubtitlesAi,
 } from "@tabler/icons-vue";
 
-// 账号模式下服务端不提供 MCP，插件安装与供应商调试仅限平台管理员；普通用户看不到用不了的入口。
+// 账号模式的插件安装和调试入口仅对平台管理员开放。
 const accounts = !isAuthDisabled();
-const hiddenPanels = accounts ? (getMe()?.user.isAdmin ? ["mcp"] : ["mcp", "pluginMarket", "developer"]) : [];
+const hiddenPanels = accounts && !getMe()?.user.isAdmin ? ["pluginMarket", "developer"] : [];
 const settingsPanels = [
   { id: "ui", label: "界面设置", icon: IconPalette, component: defineAsyncComponent(() => import("./panels/ui.vue")) },
   { id: "general", label: "常规配置", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },

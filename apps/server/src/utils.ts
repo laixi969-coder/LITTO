@@ -25,6 +25,7 @@ import * as workspace from "@/utils/workspace";
 import * as workspaceFile from "@/utils/workspace/files";
 import * as skillFile from "@/utils/skills/files";
 import * as mcpControl from "@/utils/mcp/control";
+import * as mcpAccount from "@/utils/mcp/account";
 import * as mcpRuntime from "@/utils/mcp/runtime";
 import * as teams from "@/utils/teams";
 import * as a2aSettings from "@/agent/a2a/settings";
@@ -66,6 +67,7 @@ export default {
   workspaceFile,
   skillFile,
   mcpControl,
+  mcpAccount,
   mcpRuntime,
   teams,
   a2aSettings,

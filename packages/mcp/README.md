@@ -6,6 +6,14 @@ MILI MILI 的独立 MCP 适配包。宿主提供独立的本机 HTTP 监听端�
 
 ## 开启
 
+登录账号后，在当前工作区打开 **设置 → MCP**，选择「生成凭证」并复制 HTTP 配置。登录时签发的 MCP 凭证仅适用于当前账号和工作区，随签发它的登录会话过期。更换或撤销后，旧客户端配置立即停止接受新调用。只读成员可读取文件和已打开的画布，拥有编辑权限的成员还可以写文件、编辑画布及调用节点函数。画布、文档和节点操作使用同一账号和工作区里已打开的页面。
+
+- **WorkBuddy**：在「连接器 → 自定义连接器」把复制的 `milimili` 条目合并到 `mcpServers`，然后信任该连接。
+- **Codex CLI**：将复制的访问凭证设为环境变量 `MILIMILI_MCP_TOKEN`，运行 `codex mcp add milimili --url <设置里的地址> --bearer-token-env-var MILIMILI_MCP_TOKEN`。
+- 重新连接后，用 `getAppState` 获取页面和工作区目录。没有打开页面时，可以在返回的 `workspaceRoot` 下用 `workspaceFiles` 查询项目、读取文件。
+
+## 单机模式
+
 1. 启动 MILI MILI，进入 **设置 → MCP**。
 2. 打开 MCP 开关，复制连接地址和客户端配置。
 3. 在外部 Coding 工具中添加 MCP 服务，重新连接后调用 `getAppState`。

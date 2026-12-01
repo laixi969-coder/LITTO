@@ -18,6 +18,7 @@ export { configureWorkspaceStorage, reserveWorkspaceStorage } from "./storage.ts
 export { storage, mediaView, saveMedia, sniff } from "./storage.ts";
 
 export { resolveSession, modelPermissions, requireModelAccess, firstDesktopAccount, prepareShareWindow, resetDesktopOwnerPassword } from "./auth.ts";
+export { mcpCredentialStatus, issueMcpCredential, revokeMcpCredential, resolveMcpCredential, resolveMcpCredentialHash } from "./auth.ts";
 export { validMutationSource } from "./requestSecurity.ts";
 export type { Auth, Role } from "./auth.ts";
 export { scoped, get as dbGet, all as dbAll, run as dbRun, audit, setting } from "./db.ts";

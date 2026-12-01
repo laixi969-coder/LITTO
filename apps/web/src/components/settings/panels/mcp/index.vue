@@ -1,6 +1,20 @@
 <template>
   <div class="mcpPanel">
-    <section class="settingSection" aria-labelledby="mcpEnabledTitle">
+    <section v-if="accounts" class="settingSection" aria-labelledby="mcpAccountTitle">
+      <h3 id="mcpAccountTitle">连接 Coding Agent</h3>
+      <p class="description">为当前工作区生成个人凭证。Agent 会沿用你的工作区权限，凭证随签发它的登录会话过期。</p>
+      <div class="actions">
+        <el-button type="primary" :loading="saving" :disabled="!status" @click="updateCredential(true)">{{ status?.enabled ? "更换凭证" : "生成凭证" }}</el-button>
+        <el-button v-if="status?.enabled" :disabled="saving" @click="updateCredential(false)">撤销凭证</el-button>
+      </div>
+      <p v-if="status?.expiresAt" class="description">有效期至 {{ new Date(status.expiresAt).toLocaleString() }}。更换凭证后，旧配置会失效。</p>
+      <div v-if="accountToken" class="actions">
+        <el-button :icon="IconCopy" :disabled="!status?.endpoint" @click="copyConfig('http')">复制 HTTP 配置</el-button>
+        <el-button :icon="IconCopy" @click="copyText(accountToken, '访问凭证', true)">复制访问凭证</el-button>
+      </div>
+      <p class="description">凭证只在生成后显示，请直接保存到客户端配置。</p>
+    </section>
+    <section v-else class="settingSection" aria-labelledby="mcpEnabledTitle">
       <div class="settingHeader">
         <h3 id="mcpEnabledTitle">开启 MCP</h3>
         <el-switch :modelValue="mcpSettings.enabled" :loading="saving" aria-label="开启 MCP" @change="(value) => setEnabled(value === true)" />
@@ -29,7 +43,16 @@
       <p class="description">画布与节点操作需要 MILI MILI 界面保持打开。</p>
     </section>
 
-    <section class="settingSection" aria-labelledby="mcpEndpointTitle">
+    <section v-if="accounts" class="settingSection" aria-labelledby="mcpGuideTitle">
+      <h3 id="mcpGuideTitle">接入步骤</h3>
+      <el-input :modelValue="status?.endpoint ?? ''" dir="ltr" readonly aria-label="MCP 服务地址" />
+      <ol class="description">
+        <li>生成凭证并复制 HTTP 配置。在 WorkBuddy 的「连接器 → 自定义连接器」中把 <code>milimili</code> 加入 <code>mcpServers</code>，然后信任该连接。</li>
+        <li>使用 Codex CLI 时，把凭证设为环境变量 <code>MILIMILI_MCP_TOKEN</code>，运行 <code>codex mcp add milimili --url {{ status?.endpoint || '服务地址' }} --bearer-token-env-var MILIMILI_MCP_TOKEN</code>。</li>
+        <li>重新连接客户端后，让 Agent 调用 <code>getAppState</code>。操作画布或文档时，在当前工作区打开对应页面。</li>
+      </ol>
+    </section>
+    <section v-else class="settingSection" aria-labelledby="mcpEndpointTitle">
       <h3 id="mcpEndpointTitle">服务地址</h3>
       <div class="portSetting">
         <label for="mcpPort">首选本地端口</label>
@@ -76,6 +99,8 @@ import { IconCopy, IconDownload, IconFileText, IconRefresh, IconTerminal2 } from
 import { saveSettings, settings } from "@/stores/settings";
 import saveFile from "@/lib/saveFile";
 import { writeClipboardText } from "@/lib/clipboard";
+import { accountMcpEnabled } from "@/lib/mcpControl";
+import { isAuthDisabled } from "@/lib/session";
 import messageMarkdown from "@/components/messageMarkdown.vue";
 
 type McpStatus = {
@@ -83,12 +108,16 @@ type McpStatus = {
   connections: { id: string; state: { directory?: string; panel?: string; canvasId?: string } }[];
   endpoint: string | null;
   stdio: { command: string; args: string[] } | null;
-  preferredPort: number;
+  preferredPort: number | null;
   port: number | null;
   error: string | null;
+  expiresAt?: string | null;
 };
 
 const headers = { "x-toonflow-workspace": "1" };
+const accounts = !isAuthDisabled();
+const props = defineProps<{ visible: boolean }>();
+const accountToken = ref("");
 const mcpSettings = computed(() => {
   const raw = settings.value.mcp;
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
@@ -112,6 +141,14 @@ const copyContent = ref("");
 const copyTitle = ref("");
 const copyHasCredential = ref(false);
 const copyInput = ref<InputInstance>();
+watch(() => props.visible, visible => {
+  if (visible) void refreshStatus();
+  else if (accounts) {
+    accountToken.value = "";
+    copyContent.value = "";
+    copyVisible.value = false;
+  }
+});
 
 function errorMessage(error: unknown) {
   return axios.isAxiosError<{ message?: string }>(error) ? error.response?.data?.message || error.message : error instanceof Error ? error.message : "操作失败";
@@ -123,12 +160,35 @@ async function refreshStatus() {
   try {
     const { data } = await axios.get<{ code: number; data: McpStatus; message?: string }>("/api/mcp/status", { headers });
     if (data.code !== 200) throw new Error(data.message || "读取 MCP 状态失败");
-    if (portDraft.value === (status.value?.preferredPort ?? mcpSettings.value.port)) portDraft.value = data.data.preferredPort;
+    if (portDraft.value === (status.value?.preferredPort ?? mcpSettings.value.port)) portDraft.value = data.data.preferredPort ?? undefined;
     status.value = data.data;
+    if (accounts) {
+      accountMcpEnabled.value = data.data.enabled;
+      if (!data.data.enabled) accountToken.value = "";
+    }
   } catch (error) {
     statusError.value = errorMessage(error);
   } finally {
     loading.value = false;
+  }
+}
+
+async function updateCredential(issue: boolean) {
+  saving.value = true;
+  try {
+    if (issue) {
+      const { data } = await axios.post<{ data: { token: string } }>("/api/mcp/credential/issue", {}, { headers });
+      if (props.visible) accountToken.value = data.data.token;
+    } else {
+      await axios.delete("/api/mcp/credential/revoke", { headers });
+      accountToken.value = "";
+    }
+    accountMcpEnabled.value = issue;
+    await refreshStatus();
+  } catch (error) {
+    ElMessage.error(errorMessage(error));
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -172,10 +232,11 @@ async function savePort() {
 }
 
 async function copyConfig(transport: "http" | "stdio") {
-  if (!status.value || !mcpSettings.value.enabled) return;
+  if (!status.value || (accounts ? !accountToken.value : !mcpSettings.value.enabled)) return;
   const config = transport === "stdio" ? status.value.stdio : {
+    ...(accounts ? { type: "http" } : {}),
     url: status.value.endpoint,
-    headers: { Authorization: `Bearer ${mcpSettings.value.token}` },
+    headers: { Authorization: `Bearer ${accounts ? accountToken.value : mcpSettings.value.token}` },
   };
   if (!config) return;
   await copyText(JSON.stringify({ mcpServers: { milimili: config } }, null, 2), "MCP 配置", transport === "http");

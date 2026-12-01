@@ -7,6 +7,8 @@ description: 通过 MILI MILI MCP 操作工作区、实时画布、节点、文�
 
 通过已连接的 MILI MILI MCP 执行操作，外部 Agent 默认直接调用工具；用户需要委托内置 Agent 时再调用 `runAgent`。
 
+账号版凭证绑定用户和工作区。先通过 `tools/list` 确认可用工具；账号版的文本文件操作使用 `workspaceFiles` 的 `readText`、`writeText`，只读成员只能查询。`runAgent`、应用设置和全局插件管理属于单机版工具。
+
 ## 定位目标
 
 1. 调用 `getAppState`，读取当前连接、工作区目录和面板状态。

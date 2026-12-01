@@ -352,7 +352,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
-export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, parentSignal?: AbortSignal): Promise<ToolDefinition[]> {
+export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, parentSignal?: AbortSignal, pluginNames?: readonly string[]): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   const names = new Set<string>();
   const choiceScope = new AsyncLocalStorage<{ answer?: string; reason: string; applied?: boolean }>();
@@ -374,7 +374,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   } : question;
   const context = createAgentToolContext(cwd, {}, canvas, decisionQuestion, parentSignal);
   for (const item of await listTools()) {
-    if (!item.enabled) continue;
+    if (!item.enabled || pluginNames && !pluginNames.includes(item.name)) continue;
     if (item.loadError) throw new Error(`${item.displayName}：${item.loadError}`);
     const { plugin, metadata } = await loadTool(item.name);
     const config = validateToolConfig(plugin, item.config);

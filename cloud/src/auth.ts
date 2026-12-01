@@ -315,7 +315,10 @@ export function tokenOf(c: Context): string | null {
  */
 export function resolveSession(token: string | null | undefined, wantedWorkspace?: string | null): Auth | null {
     if (!token) return null;
-    const hash = sha256(token);
+    return resolveSessionHash(sha256(token), wantedWorkspace);
+}
+
+function resolveSessionHash(hash: string, wantedWorkspace?: string | null): Auth | null {
     if (isShareDesktop() && shareWindowHash !== hash) return null;
     const s = get("SELECT s.user_id, s.expires_at, u.email, u.is_admin, u.status, u.deleted_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?", hash);
     if (!s || s.expires_at < now() || s.deleted_at || s.status !== "active") return null;
@@ -325,6 +328,44 @@ export function resolveSession(token: string | null | undefined, wantedWorkspace
         : get("SELECT m.workspace_id, m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? AND w.deleted_at IS NULL ORDER BY w.created_at LIMIT 1", s.user_id);
     if (!m) throw forbidden("not a member of this workspace");
     return { user: { id: s.user_id, email: s.email, isAdmin: !!s.is_admin }, workspaceId: m.workspace_id, role: m.role };
+}
+
+const mcpCredentialSelect = `SELECT c.token_hash, c.session_hash, c.workspace_id, s.expires_at
+    FROM mcp_credentials c JOIN sessions s ON s.token_hash=c.session_hash AND s.user_id=c.user_id
+    JOIN workspace_members m ON m.workspace_id=c.workspace_id AND m.user_id=c.user_id AND m.created_at IS c.member_since
+    JOIN workspaces w ON w.id=c.workspace_id AND w.deleted_at IS NULL`;
+
+export function mcpCredentialStatus(userId: string, workspaceId: string) {
+    const row = get(`${mcpCredentialSelect} WHERE c.user_id=? AND c.workspace_id=? AND s.expires_at>?`, userId, workspaceId, now());
+    return row && (!isShareDesktop() || shareWindowHash === row.session_hash) ? { expiresAt: row.expires_at as string } : null;
+}
+
+export function issueMcpCredential(session: string, userId: string, workspaceId: string) {
+    const sessionHash = sha256(session);
+    if (resolveSessionHash(sessionHash, workspaceId)?.user.id !== userId) throw forbidden("登录会话已失效");
+    // ACT: 每个用户在每个工作区只保留一份凭证，轮换后旧客户端须重新配置。
+    const token = `mcp_${randomBytes(32).toString("base64url")}`;
+    run(`INSERT INTO mcp_credentials(user_id,workspace_id,token_hash,session_hash,member_since)
+        SELECT user_id,workspace_id,?,?,created_at FROM workspace_members WHERE user_id=? AND workspace_id=?
+        ON CONFLICT(user_id,workspace_id) DO UPDATE SET token_hash=excluded.token_hash,session_hash=excluded.session_hash,member_since=excluded.member_since`,
+        sha256(token), sessionHash, userId, workspaceId);
+    return { token, ...mcpCredentialStatus(userId, workspaceId)! };
+}
+
+export function revokeMcpCredential(userId: string, workspaceId: string) {
+    run("DELETE FROM mcp_credentials WHERE user_id=? AND workspace_id=?", userId, workspaceId);
+}
+
+export function resolveMcpCredential(token: string) {
+    if (!/^mcp_[A-Za-z0-9_-]{43}$/.test(token)) return null;
+    return resolveMcpCredentialHash(sha256(token));
+}
+
+export function resolveMcpCredentialHash(hash: string) {
+    const row = get(`${mcpCredentialSelect} WHERE c.token_hash=? AND s.expires_at>?`, hash, now());
+    if (!row) return null;
+    const auth = resolveSessionHash(row.session_hash, row.workspace_id);
+    return auth ? { auth, key: hash } : null;
 }
 
 /** Resolve session → user and the active workspace (header X-Workspace-Id, default: personal). Membership is verified server-side. */
@@ -357,6 +398,7 @@ export function deleteAccount(userId: string) {
         run("DELETE FROM login_codes WHERE email=(SELECT email FROM users WHERE id=?)", userId);
         run("UPDATE users SET deleted_at=?, status='deleted', email='deleted+'||id||'@invalid.local' WHERE id=?", now(), userId);
         run("DELETE FROM sessions WHERE user_id=?", userId);
+        run("DELETE FROM mcp_credentials WHERE user_id=?", userId);
         run("DELETE FROM user_passwords WHERE user_id=?", userId);
         run("DELETE FROM oauth_identities WHERE user_id=?", userId);
         run("DELETE FROM workspace_members WHERE user_id=?", userId);

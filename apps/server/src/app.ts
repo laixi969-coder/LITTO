@@ -156,19 +156,24 @@ export async function createApp({
 
   const router = await import("@/router");
   router.default(app);
-  // MCP / A2A are single-instance, token-per-process control surfaces: off in multi-tenant mode (they would cross tenants).
-  if (!authEnabled()) {
-    const [{ createMcpRouter }, { getMcpTools }, { authorizeMcp }, { skillResources }] = await Promise.all([
-      import("@toonflow/mcp"),
-      import("@/utils/mcp/tools"),
-      import("@/utils/mcp/control"),
-      import("@/utils/mcp/resources"),
-    ]);
-    app.use("/mcp", createMcpRouter({ getTools: getMcpTools, authorize: authorizeMcp, resources: skillResources,
-      runInRequest: (request, operation) => runWithLocale(resolveRequestLocale(request.get("accept-language")), operation),
-      translate: translateMessage,
-      translateError,
-    }));
+  const accounts = authEnabled();
+  const [{ createMcpRouter }, { getMcpTools }, { authorizeMcp }, { accountMcpAccess, runInAccountMcp }] = await Promise.all([
+    import("@toonflow/mcp"),
+    import("@/utils/mcp/tools"),
+    import("@/utils/mcp/control"),
+    import("@/utils/mcp/account"),
+  ]);
+  if (accounts) app.use("/mcp", rateLimit(600));
+  app.use("/mcp", createMcpRouter({
+    getTools: getMcpTools,
+    authorize: accounts ? accountMcpAccess : authorizeMcp,
+    resources: accounts ? undefined : (await import("@/utils/mcp/resources")).skillResources,
+    runInRequest: (request, operation) => runWithLocale(resolveRequestLocale(request.get("accept-language")),
+      () => accounts ? runInAccountMcp(request, operation) : operation()),
+    translate: translateMessage,
+    translateError,
+  }));
+  if (!accounts) {
     const { createA2aRouter } = await import("@/agent/a2a");
     app.use("/a2a", createA2aRouter());
   }

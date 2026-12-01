@@ -17,9 +17,11 @@ export type McpTool = {
   execute(args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
 };
 
+type McpAccess = { owner: string; credential: string };
+
 export type McpOptions = {
   getTools(): Promise<McpTool[]>;
-  authorize(request: Request): boolean | Promise<boolean>;
+  authorize(request: Request): boolean | McpAccess | Promise<boolean | McpAccess>;
   runInRequest?<T>(request: Request, operation: () => T): T;
   translate?(message: string | MessageDescriptor): string;
   translateError?(error: unknown): string;
@@ -87,25 +89,47 @@ export function createMcpRouter(options: McpOptions) {
     return server;
   };
   // ACT: 使用支持取消通知的 Streamable HTTP 会话；单进程宿主不持久化 MCP 会话。
-  const sessions = new Map<string, NodeStreamableHTTPServerTransport>();
+  type Session = { access: true | McpAccess; transport: NodeStreamableHTTPServerTransport; expiry?: ReturnType<typeof setTimeout> };
+  const sessions = new Map<string, Session>();
+  const idleSessionMs = 60 * 60_000;
+  function refreshExpiry(session: Session) {
+    if (session.access === true) return;
+    if (session.expiry) session.expiry.refresh();
+    else session.expiry = setTimeout(() => void session.transport.close().catch(console.error), idleSessionMs).unref();
+  }
   const router = Router();
   router.use((request, response) => (options.runInRequest ?? ((_request, operation) => operation()))(request, async () => {
     try {
-      if (!await options.authorize(request)) {
+      const access = await options.authorize(request);
+      if (!access) {
         response.setHeader("WWW-Authenticate", 'Bearer realm="MILI MILI"');
         response.status(401).json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: translateMessage("MCP 未开启或访问凭证无效") } });
         return;
       }
       const sessionId = request.get("mcp-session-id");
-      let transport = sessionId ? sessions.get(sessionId) : undefined;
+      const session = sessionId ? sessions.get(sessionId) : undefined;
+      const matches = session && (access === true ? session.access === true
+        : session.access !== true && session.access.owner === access.owner && session.access.credential === access.credential);
+      let transport = matches ? session.transport : undefined;
       // ACT: 由传输层解析并校验首次 POST，只有有效的初始化请求才会登记会话。
       if (!sessionId && request.method === "POST") {
+        if (access !== true) {
+          const owned = [...sessions.values()].filter(item => item.access !== true && item.access.owner === access.owner);
+          await Promise.all(owned.filter(item => item.access !== true && item.access.credential !== access.credential).map(item => item.transport.close()));
+          const active = owned.filter(item => item.access !== true && item.access.credential === access.credential).length;
+          if (sessions.size >= 2048 || active >= 16) {
+            response.status(429).json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: translateMessage("MCP 会话过多，请关闭空闲连接后重试") } });
+            return;
+          }
+        }
         transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: randomUUID,
-          onsessioninitialized: id => { sessions.set(id, transport!); },
+          onsessioninitialized: id => { sessions.set(id, next); refreshExpiry(next); },
         });
+        const next: Session = { access, transport };
         transport.onclose = () => {
-          if (transport?.sessionId) sessions.delete(transport.sessionId);
+          clearTimeout(next.expiry);
+          if (next.transport.sessionId) sessions.delete(next.transport.sessionId);
         };
         await createServer().connect(transport);
       }
@@ -113,6 +137,7 @@ export function createMcpRouter(options: McpOptions) {
         response.status(sessionId ? 404 : 400).json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: translateMessage("MCP 会话不存在，请重新连接") } });
         return;
       }
+      if (session) refreshExpiry(session);
       await transport.handleRequest(request, response, request.body);
     } catch (error) {
       if (response.headersSent) {
@@ -124,6 +149,6 @@ export function createMcpRouter(options: McpOptions) {
     }
   }));
   return Object.assign(router, { close: async () => {
-    await Promise.all([...sessions.values()].map(transport => transport.close()));
+    await Promise.all([...sessions.values()].map(({ transport }) => transport.close()));
   } });
 }
