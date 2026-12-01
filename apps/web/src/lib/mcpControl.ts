@@ -106,7 +106,7 @@ export function useMcpControl() {
         let error: string | undefined;
         try {
           callSignal.throwIfAborted();
-          if (request.name === "getAppState") result = getState();
+          if (request.name === "milimiliMcp") result = getState();
           else if (request.name === "getSettings") result = readSettings();
           else if (request.name === "updateSettings") {
             const patch = request.args.patch;

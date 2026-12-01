@@ -1,85 +1,75 @@
 <template>
   <div class="mcpPanel">
-    <section v-if="accounts" class="settingSection" aria-labelledby="mcpAccountTitle">
-      <h3 id="mcpAccountTitle">连接 Coding Agent</h3>
-      <p class="description">为当前工作区生成个人凭证。Agent 会沿用你的工作区权限，凭证随签发它的登录会话过期。</p>
-      <div class="actions">
-        <el-button type="primary" :loading="saving" :disabled="!status" @click="updateCredential(true)">{{ status?.enabled ? "更换凭证" : "生成凭证" }}</el-button>
-        <el-button v-if="status?.enabled" :disabled="saving" @click="updateCredential(false)">撤销凭证</el-button>
-      </div>
-      <p v-if="status?.expiresAt" class="description">有效期至 {{ new Date(status.expiresAt).toLocaleString() }}。更换凭证后，旧配置会失效。</p>
-      <div v-if="accountToken" class="actions">
-        <el-button :icon="IconCopy" :disabled="!status?.endpoint" @click="copyConfig('http')">复制 HTTP 配置</el-button>
-        <el-button :icon="IconCopy" @click="copyText(accountToken, '访问凭证', true)">复制访问凭证</el-button>
-      </div>
-      <p class="description">凭证只在生成后显示，请直接保存到客户端配置。</p>
-    </section>
-    <section v-else class="settingSection" aria-labelledby="mcpEnabledTitle">
+    <section class="settingSection" aria-labelledby="mcpSetupTitle">
       <div class="settingHeader">
-        <h3 id="mcpEnabledTitle">开启 MCP</h3>
-        <el-switch :modelValue="mcpSettings.enabled" :loading="saving" aria-label="开启 MCP" @change="(value) => setEnabled(value === true)" />
+        <h3 id="mcpSetupTitle">连接 Coding Agent</h3>
+        <el-switch v-if="!accounts" :modelValue="mcpSettings.enabled" :loading="saving" aria-label="开启 MCP" @change="(value) => setEnabled(value === true)" />
       </div>
-      <p class="description">允许外部 Coding 工具和 Agent 操作 MILI MILI。开启后，将客户端配置添加到对应工具中。</p>
-    </section>
-
-    <section class="settingSection" aria-labelledby="mcpConnectionTitle">
-      <div class="settingHeader">
-        <h3 id="mcpConnectionTitle">连接状态</h3>
-        <el-button text :icon="IconRefresh" :loading="loading" :disabled="saving" @click="refreshStatus">刷新</el-button>
-      </div>
-      <el-alert v-if="statusError" :title="statusError" type="error" :closable="false" showIcon />
-      <template v-else-if="status">
-        <div class="connectionState">
-          <el-tag :type="status.enabled ? 'success' : 'info'" effect="plain">{{ status.enabled ? "已开启" : "已关闭" }}</el-tag>
-          <span v-if="status.enabled">{{ status.connections.length }} 个界面已连接</span>
-        </div>
-        <ul v-if="status.enabled && status.connections.length" class="connectionList">
-          <li v-for="connection in status.connections" :key="connection.id">
-            <span>{{ connection.state.directory || "首页" }}</span>
-            <small v-if="connection.state.directory">{{ connection.state.panel === "document" ? "文档" : "画布" }}</small>
-          </li>
-        </ul>
-      </template>
-      <p class="description">画布与节点操作需要 MILI MILI 界面保持打开。</p>
-    </section>
-
-    <section v-if="accounts" class="settingSection" aria-labelledby="mcpGuideTitle">
-      <h3 id="mcpGuideTitle">接入步骤</h3>
-      <el-input :modelValue="status?.endpoint ?? ''" dir="ltr" readonly aria-label="MCP 服务地址" />
-      <ol class="description">
-        <li>生成凭证并复制 HTTP 配置。在 WorkBuddy 的「连接器 → 自定义连接器」中把 <code>milimili</code> 加入 <code>mcpServers</code>，然后信任该连接。</li>
-        <li>使用 Codex CLI 时，把凭证设为环境变量 <code>MILIMILI_MCP_TOKEN</code>，运行 <code>codex mcp add milimili --url {{ status?.endpoint || '服务地址' }} --bearer-token-env-var MILIMILI_MCP_TOKEN</code>。</li>
-        <li>重新连接客户端后，让 Agent 调用 <code>getAppState</code>。操作画布或文档时，在当前工作区打开对应页面。</li>
-      </ol>
-    </section>
-    <section v-else class="settingSection" aria-labelledby="mcpEndpointTitle">
-      <h3 id="mcpEndpointTitle">服务地址</h3>
-      <div class="portSetting">
-        <label for="mcpPort">首选本地端口</label>
-        <el-input-number id="mcpPort" v-model="portDraft" :min="1" :max="65535" :precision="0" controlsPosition="right" size="small" :disabled="saving" />
-        <el-button size="small" :loading="saving" :disabled="portDraft === undefined || portDraft === (status?.preferredPort ?? mcpSettings.port)" @click="savePort">保存</el-button>
-      </div>
-      <p class="description">默认 10588，占用时自动顺延。保存后自动切换 MCP 端口，地址变化后请重新复制客户端配置。</p>
-      <el-input :modelValue="status?.endpoint ?? ''" dir="ltr" readonly aria-label="MCP 服务地址" />
-      <p v-if="status?.port" class="description">当前本地监听端口：{{ status.port }}</p>
-      <p v-if="status?.port && status.port !== status.preferredPort && !status.error" class="description">首选端口 {{ status.preferredPort }} 已被占用，已顺延至 {{ status.port }}。</p>
-      <el-alert v-if="status?.error" class="listenerError" :title="status.error" type="error" :closable="false" showIcon />
+      <p v-if="accounts && !enabled" class="description">生成凭证后，把接入指令发给你的 Agent。</p>
+      <p v-else-if="!enabled" class="description">开启后，把接入指令发给你的 Agent。</p>
+      <p v-else class="description">把接入指令发给你的 Agent，按提示完成连接。</p>
       <div class="actions">
-        <el-button :icon="IconCopy" :disabled="!mcpSettings.enabled || !status?.endpoint || saving" @click="copyConfig('http')">复制 HTTP 配置</el-button>
-        <el-button v-if="status?.stdio" :icon="IconTerminal2" :disabled="!mcpSettings.enabled || saving" @click="copyConfig('stdio')">复制 stdio 配置</el-button>
+        <el-button v-if="accounts && !enabled" type="primary" :loading="saving" :disabled="!status" @click="updateCredential(true)">生成凭证</el-button>
+        <el-button v-else type="primary" :icon="IconCopy" :disabled="saving || !enabled || !(status?.stdio || status?.endpoint)" @click="copySetup">复制接入指令</el-button>
+        <el-button v-if="accountToken" :icon="IconCopy" :disabled="saving" @click="copyText(accountToken, '访问凭证', true)">复制访问凭证</el-button>
       </div>
-      <p class="description">HTTP 配置包含访问凭证，请仅提供给可信的客户端。</p>
+      <p v-if="enabled" class="description">接好后试试：「用 milimili 查看当前画布」。</p>
+      <el-alert v-if="statusError || status?.error" class="listenerError" :title="statusError || status?.error || ''" type="error" :closable="false" showIcon />
     </section>
 
-    <section class="settingSection" aria-labelledby="mcpSkillTitle">
-      <h3 id="mcpSkillTitle">MILI MILI Skill</h3>
-      <p class="description">教外部 Agent 组合使用 MILI MILI 工具。将 SKILL.md 安装到对应 Coding 工具的技能目录。</p>
-      <div class="actions">
-        <el-button :icon="IconFileText" :loading="skillAction === 'view'" :disabled="!!skillAction" @click="handleSkill('view')">查看 Skill</el-button>
-        <el-button :icon="IconCopy" :loading="skillAction === 'copy'" :disabled="!!skillAction" @click="handleSkill('copy')">复制</el-button>
-        <el-button :icon="IconDownload" :loading="skillAction === 'download'" :disabled="!!skillAction" @click="handleSkill('download')">导出 Skill</el-button>
+    <details class="manualSettings">
+      <summary>连接详情与手动配置</summary>
+      <div class="manualContent">
+        <section class="settingSection" aria-labelledby="mcpConnectionTitle">
+          <div class="settingHeader">
+            <h3 id="mcpConnectionTitle">连接状态</h3>
+            <el-button text :icon="IconRefresh" :loading="loading" :disabled="saving" @click="refreshStatus">刷新</el-button>
+          </div>
+          <template v-if="status">
+            <div class="connectionState">
+              <el-tag :type="status.enabled ? 'success' : 'info'" effect="plain">{{ status.enabled ? "已开启" : "已关闭" }}</el-tag>
+              <span v-if="status.enabled">{{ status.connections.length }} 个界面已连接</span>
+            </div>
+            <ul v-if="status.enabled && status.connections.length" class="connectionList">
+              <li v-for="connection in status.connections" :key="connection.id">
+                <span>{{ connection.state.directory || "首页" }}</span>
+                <small v-if="connection.state.directory">{{ connection.state.panel === "document" ? "文档" : "画布" }}</small>
+              </li>
+            </ul>
+          </template>
+          <p class="description">操作画布或文档时，请打开对应页面。</p>
+        </section>
+
+        <section class="settingSection" aria-labelledby="mcpEndpointTitle">
+          <h3 id="mcpEndpointTitle">服务地址</h3>
+          <el-input :modelValue="status?.endpoint ?? ''" dir="ltr" readonly aria-label="MCP 服务地址" />
+          <div v-if="!accounts" class="portSetting">
+            <label for="mcpPort">首选本地端口</label>
+            <el-input-number id="mcpPort" v-model="portDraft" :min="1" :max="65535" :precision="0" controlsPosition="right" size="small" :disabled="saving" />
+            <el-button size="small" :loading="saving" :disabled="portDraft === undefined || portDraft === (status?.preferredPort ?? mcpSettings.port)" @click="savePort">保存</el-button>
+          </div>
+          <p v-if="!accounts && status?.port && status.port !== status.preferredPort && !status.error" class="description">首选端口已被占用，当前使用 {{ status.port }}。</p>
+          <p v-if="status?.expiresAt" class="description">凭证有效期至 {{ new Date(status.expiresAt).toLocaleString() }}。更换凭证后，旧配置会失效。</p>
+          <div class="actions">
+            <el-button v-if="!accounts || accountToken" :icon="IconCopy" :disabled="!enabled || !status?.endpoint || saving" @click="copyConfig('http')">复制 HTTP 配置</el-button>
+            <el-button v-if="status?.stdio" :icon="IconTerminal2" :disabled="!enabled || saving" @click="copyConfig('stdio')">复制 stdio 配置</el-button>
+            <template v-if="accounts && enabled">
+              <el-button :disabled="saving" @click="updateCredential(true)">更换凭证</el-button>
+              <el-button :disabled="saving" @click="updateCredential(false)">撤销凭证</el-button>
+            </template>
+          </div>
+        </section>
+
+        <section class="settingSection" aria-labelledby="mcpSkillTitle">
+          <h3 id="mcpSkillTitle">MILI MILI Skill</h3>
+          <div class="actions">
+            <el-button :icon="IconFileText" :loading="skillAction === 'view'" :disabled="!!skillAction" @click="handleSkill('view')">查看 Skill</el-button>
+            <el-button :icon="IconCopy" :loading="skillAction === 'copy'" :disabled="!!skillAction" @click="handleSkill('copy')">复制</el-button>
+            <el-button :icon="IconDownload" :loading="skillAction === 'download'" :disabled="!!skillAction" @click="handleSkill('download')">导出 Skill</el-button>
+          </div>
+        </section>
       </div>
-    </section>
+    </details>
 
     <el-dialog v-model="skillVisible" title="MILI MILI Skill" width="min(760px, calc(100vw - 32px))" alignCenter appendToBody>
       <div class="skillContent"><messageMarkdown :content="skillContent" /></div>
@@ -130,6 +120,7 @@ const mcpSettings = computed(() => {
 const portDraft = ref<number | undefined>(mcpSettings.value.port);
 watch(() => mcpSettings.value.port, port => { portDraft.value = port; });
 const status = ref<McpStatus>();
+const enabled = computed(() => accounts ? status.value?.enabled === true : mcpSettings.value.enabled);
 const statusError = ref("");
 const loading = ref(false);
 const saving = ref(false);
@@ -231,6 +222,21 @@ async function savePort() {
   }
 }
 
+async function copySetup() {
+  const connection = status.value;
+  if (!enabled.value || !connection || !(connection.stdio || connection.endpoint)) return;
+  const config = connection.stdio
+    ? `使用这份 stdio 配置，按当前客户端的格式写入：${JSON.stringify({ mcpServers: { milimili: connection.stdio } })}`
+    : `使用 Streamable HTTP：${connection.endpoint}\n用 MILIMILI_MCP_TOKEN 环境变量中的凭证进行 Bearer 认证。若未设置，请引导我在客户端配置或终端中填写。`;
+  const instructions = [
+    "请在当前客户端添加名为 milimili 的 MCP 服务，保留已有配置。",
+    config,
+    "若需要我信任连接或重开会话，请告诉我操作入口。",
+    "接好后调用 milimiliMcp（参数 {}）验证。以后我说「用 milimili」，先调用 milimiliMcp 确认工作区，再按任务选用工具。",
+  ].join("\n");
+  await copyText(instructions, "接入指令");
+}
+
 async function copyConfig(transport: "http" | "stdio") {
   if (!status.value || (accounts ? !accountToken.value : !mcpSettings.value.enabled)) return;
   const config = transport === "stdio" ? status.value.stdio : {
@@ -284,6 +290,21 @@ onMounted(refreshStatus);
   gap: 24px;
   padding: 0 4px 8px;
 
+  .manualSettings {
+    > summary {
+      width: fit-content;
+      color: var(--el-text-color-regular);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .manualContent {
+      display: grid;
+      gap: 20px;
+      margin-top: 16px;
+    }
+  }
+
   .settingSection {
     min-width: 0;
 
@@ -319,7 +340,7 @@ onMounted(refreshStatus);
       .el-input-number { width: 120px; }
     }
 
-    .description + .el-input { margin-top: 12px; }
+    .el-input + .portSetting { margin-top: 12px; }
 
     .listenerError { margin-top: 8px; }
 

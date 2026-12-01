@@ -17,18 +17,21 @@
       <div class="railFooter">
         <el-button tag="a" href="#/pricing" text>套餐与积分</el-button>
         <el-button v-if="canManageModels()" text :icon="IconPlugConnected" @click="openConnectModel()">{{ accounts && !shared ? "API 配置" : "接入模型" }}</el-button>
-        <el-badge isDot :hidden="!hasDesktopUpdate"><el-button text :icon="IconSettings" @click="settingsVisible = true">设置</el-button></el-badge>
+        <el-badge isDot :hidden="!hasDesktopUpdate"><el-button text :icon="IconSettings" @click="openSettings('ui')">设置</el-button></el-badge>
         <span>好戏，都在里头。</span>
       </div>
     </aside>
     <div class="homeBody">
       <header class="pageHeader">
         <span>创作工作台</span>
-        <div v-if="!shared" class="accountBar">
-          <usageSummary v-if="accounts" />
-          <el-text v-if="accounts" class="accountEmail" :title="me?.user.email">{{ me?.user.email }}</el-text>
-          <el-button v-if="accounts && me?.user.isAdmin" text @click="router.push('/admin')">管理后台</el-button>
-          <el-button v-if="accounts" text @click="logout()">退出登录</el-button>
+        <div class="accountBar">
+          <el-button plain :icon="IconPlugConnected" @click="openSettings('mcp')">连接 Coding Agent</el-button>
+          <template v-if="accounts && !shared">
+            <usageSummary />
+            <el-text class="accountEmail" :title="me?.user.email">{{ me?.user.email }}</el-text>
+            <el-button v-if="me?.user.isAdmin" text @click="router.push('/admin')">管理后台</el-button>
+            <el-button text @click="logout()">退出登录</el-button>
+          </template>
         </div>
       </header>
       <div class="pageContent">
@@ -275,7 +278,7 @@
         </div>
       </template>
     </el-dialog>
-    <settings v-model="settingsVisible" />
+    <settings v-model="settingsVisible" :initialPanel="settingsPanel" />
     <workspacePicker ref="relocationPicker" hideTrigger />
   </main>
 </template>
@@ -336,6 +339,13 @@ import characterPicker from "@/components/characterPicker.vue";
 import { importCharacters, type CharacterSelection } from "@/lib/characterAssets";
 
 const settingsVisible = ref(false);
+const settingsPanel = ref<"ui" | "mcp">("ui");
+
+function openSettings(panel: "ui" | "mcp") {
+  settingsPanel.value = panel;
+  settingsVisible.value = true;
+}
+
 const me = getMe();
 const accounts = !isAuthDisabled();
 const shared = isDesktopShare();
@@ -1167,6 +1177,8 @@ watch(
         display: none;
       }
       .accountBar {
+        flex-wrap: wrap;
+        gap: 8px;
         justify-content: space-between;
         width: 100%;
       }

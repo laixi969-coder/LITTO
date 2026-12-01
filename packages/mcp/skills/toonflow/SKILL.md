@@ -11,14 +11,14 @@ description: 通过 MILI MILI MCP 操作工作区、实时画布、节点、文�
 
 ## 定位目标
 
-1. 调用 `getAppState`，读取当前连接、工作区目录和面板状态。
+1. 调用 `milimiliMcp`，读取当前连接、工作区目录和面板状态。
 2. 使用客户端提供的工具列表读取真实参数；已安装插件和节点能力可能变化，不假定固定类型或模型名称。
 3. 业务工具参数分为 `target` 和 `args`：
 
    ```json
    {
      "target": {
-       "connectionId": "从 getAppState 取得的连接 ID",
+       "connectionId": "从 milimiliMcp 取得的连接 ID",
        "directory": "工作区绝对路径",
        "canvasId": "当前画布 ID"
      },
@@ -26,7 +26,7 @@ description: 通过 MILI MILI MCP 操作工作区、实时画布、节点、文�
    }
    ```
 
-   `args` 按该工具的 schema 填写。`getAppState` 本身使用 `{}`。`target` 及其字段可选；连接 ID 定位界面，目录约束工作区，`canvasId` 校验预期画布。画布修改前建议带齐这三个字段，防止用户手动切换后旧命令修改新画布。
+   `args` 按该工具的 schema 填写。`milimiliMcp` 本身使用 `{}`。`target` 及其字段可选；连接 ID 定位界面，目录约束工作区，`canvasId` 校验预期画布。画布修改前建议带齐这三个字段，防止用户手动切换后旧命令修改新画布。
 
 4. 用户需要打开其他项目时使用 `openProject`，完成后重新获取状态；不要复用旧项目的节点 ID。多个连接且目标不明确时，先依据目录定位，再向用户确认歧义。
 5. 没有前端连接时，仅使用支持 `target.directory` 的服务端工具。Linux 部署只能操作 `data/workspaces` 内的工作区。Vue Flow 和节点函数需要打开的 MILI MILI 界面；遇到未连接错误应说明需要打开工作区，不要直接改画布文件绕过。

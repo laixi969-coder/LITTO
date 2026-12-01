@@ -104,7 +104,7 @@ export function getConnection(id?: string, directory?: string) {
   if (id) {
     const connection = connections.get(id);
     if (!connection || connection.owner !== connectionOwner() || connection.isCurrent && !connection.isCurrent()) {
-      throw Object.assign(new Error("MILI MILI 页面已断开，请重新调用 getAppState"), { status: 404 });
+      throw Object.assign(new Error("MILI MILI 页面已断开，请重新调用 milimiliMcp"), { status: 404 });
     }
     return connection;
   }
@@ -162,7 +162,7 @@ export function callControl(connectionId: string, name: string, args: Record<str
   signal.throwIfAborted();
   const connection = getConnection(connectionId)!;
   if (connection.pending) throw new Error("此页面正在执行另一条控制命令，请等待完成");
-  if (directory && connection.state.directory !== directory) throw new Error("工作区已切换，请重新调用 getAppState");
+  if (directory && connection.state.directory !== directory) throw new Error("工作区已切换，请重新调用 milimiliMcp");
   const callId = crypto.randomUUID();
   return new Promise<unknown>((resolve, reject) => {
     const finish = ({ result, error }: ControlResult) => {

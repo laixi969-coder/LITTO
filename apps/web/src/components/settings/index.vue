@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, shallowRef } from "vue";
+import { defineAsyncComponent, shallowRef, watch } from "vue";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
 import { getMe, isAuthDisabled, isDesktopShare } from "@/lib/session";
 import {
@@ -75,6 +75,10 @@ const settingsPanels = [
 ].filter((panel) => !hiddenPanels.includes(panel.id) && (!accounts || isDesktopShare() || !["modelSelection", "languageModel", "mediaModel", "videoReviewModel"].includes(panel.id)));
 const activePanel = shallowRef(settingsPanels[0]!);
 const visible = defineModel<boolean>({ default: false });
+const props = defineProps<{ initialPanel?: string }>();
+watch(visible, opened => {
+  if (opened && props.initialPanel) activePanel.value = settingsPanels.find(panel => panel.id === props.initialPanel) ?? settingsPanels[0]!;
+});
 </script>
 
 <style lang="scss" scoped>

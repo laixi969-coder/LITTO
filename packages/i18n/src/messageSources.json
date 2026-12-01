@@ -5111,7 +5111,7 @@
     "apps/server/src/utils/mcp/control.ts",
     "packages/mcp/src/index.ts"
   ],
-  "MILI MILI 页面已断开，请重新调用 getAppState": [
+  "MILI MILI 页面已断开，请重新调用 milimiliMcp": [
     "apps/server/src/utils/mcp/control.ts"
   ],
   "存在多个 MILI MILI 页面，请用 target.connectionId 指定操作目标": [
@@ -5129,7 +5129,7 @@
   "此页面正在执行另一条控制命令，请等待完成": [
     "apps/server/src/utils/mcp/control.ts"
   ],
-  "工作区已切换，请重新调用 getAppState": [
+  "工作区已切换，请重新调用 milimiliMcp": [
     "apps/server/src/utils/mcp/control.ts"
   ],
   "控制命令已取消或超时": [
@@ -5279,16 +5279,16 @@
   "服务器部署只能使用 data/workspaces 内的工作区": [
     "apps/server/src/utils/mcp/tools.ts"
   ],
-  "目标页面的工作区已切换，请重新获取 getAppState": [
+  "目标页面的工作区已切换，请重新获取 milimiliMcp": [
     "apps/server/src/utils/mcp/tools.ts"
   ],
-  "目标画布已切换，请重新获取 getAppState": [
+  "目标画布已切换，请重新获取 milimiliMcp": [
     "apps/server/src/utils/mcp/tools.ts"
   ],
   "不能通过 MCP 修改连接凭证或项目列表": [
     "apps/server/src/utils/mcp/tools.ts"
   ],
-  "在目标 MILI MILI 页面打开已有工作目录，并等待工作区就绪；操作前获取 getAppState 的 connectionId。": [
+  "在目标 MILI MILI 页面打开已有工作目录，并等待工作区就绪；操作前获取 milimiliMcp 的 connectionId。": [
     "apps/server/src/utils/mcp/tools.ts"
   ],
   "切换工作区的 canvas 画布或 document 文档面板，先保存当前编辑。": [

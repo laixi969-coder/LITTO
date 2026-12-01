@@ -33,8 +33,8 @@ async function resolveDirectory(directory?: string) {
 async function resolveTarget(target: z.infer<typeof targetSchema> = {}, requireDirectory = true) {
   const requestedDirectory = target.directory ? await resolveDirectory(target.directory) : undefined;
   const connection = getConnection(target.connectionId, requestedDirectory);
-  if (target.connectionId && requestedDirectory && connection?.state.directory !== requestedDirectory) throw new Error("目标页面的工作区已切换，请重新获取 getAppState");
-  if (target.canvasId && connection?.state.canvasId !== target.canvasId) throw new Error("目标画布已切换，请重新获取 getAppState");
+  if (target.connectionId && requestedDirectory && connection?.state.directory !== requestedDirectory) throw new Error("目标页面的工作区已切换，请重新获取 milimiliMcp");
+  if (target.canvasId && connection?.state.canvasId !== target.canvasId) throw new Error("目标画布已切换，请重新获取 milimiliMcp");
   const directory = requireDirectory ? requestedDirectory ?? await resolveDirectory(connection?.state.directory ?? undefined) : undefined;
   return { connection, directory };
 }
@@ -62,7 +62,7 @@ const uiSchemas = {
   updateSettings: z.strictObject({ patch: z.record(z.string(), z.json()).refine(patch => !["mcp", "stores"].some(key => Object.hasOwn(patch, key)), "不能通过 MCP 修改连接凭证或项目列表") }),
 };
 const uiDescriptions: Record<keyof typeof uiSchemas, string> = {
-  openProject: "在目标 MILI MILI 页面打开已有工作目录，并等待工作区就绪；操作前获取 getAppState 的 connectionId。",
+  openProject: "在目标 MILI MILI 页面打开已有工作目录，并等待工作区就绪；操作前获取 milimiliMcp 的 connectionId。",
   switchPanel: "切换工作区的 canvas 画布或 document 文档面板，先保存当前编辑。",
   getDocument: "读取当前文档内容和选择状态。writeDocument 必须携带本次读取的 text 作为 expectedText。",
   openDocument: "打开工作区中的文档文件(path)，或画布中的文本节点(canvasPath、nodeId，可选handleId)。",
@@ -105,7 +105,7 @@ export async function getMcpTools(): Promise<McpTool[]> {
   const pluginNames = accounts ? ["canvas"] : undefined;
   let pluginError: string | undefined;
   const tools: McpTool[] = [{
-    name: "getAppState", description: "列出连接的 MILI MILI 页面及其 connectionId、工作目录、画布、项目列表和节点能力。多个页面时必须用 target.connectionId 明确操作对象；无页面连接时只有显式 target.directory 的服务端工具可用。",
+    name: "milimiliMcp", aliases: ["getAppState"], description: "连接 MILI MILI 后先调用本工具。返回已打开的页面、工作区、画布和节点能力。多个页面时用 target.connectionId 指定目标；没有页面时用 target.directory 调用工作区工具。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async execute() {
       const workspaceRoot = workspacesRoot();
@@ -132,7 +132,7 @@ export async function getMcpTools(): Promise<McpTool[]> {
   });
   for (const definition of definitions) {
     if (!canEdit && !canvasReads.has(definition.name)) continue;
-    if (tools.some(tool => tool.name === definition.name)) throw new Error(t`MCP 工具名称重复：${definition.name}`);
+    if (tools.some(tool => tool.name === definition.name || tool.aliases?.includes(definition.name))) throw new Error(t`MCP 工具名称重复：${definition.name}`);
     tools.push(wrapTool(definition.name, [definition.description, ...(definition.promptGuidelines ?? [])].join("\n"), definition.parameters, async (args, target, signal) => {
       const { connection, directory } = await resolveTarget(target);
       if (["write", "edit"].includes(definition.name) && typeof args.path === "string") await assertFileNotOpen(directory!, args.path);
