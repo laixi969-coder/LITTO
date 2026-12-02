@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { isAdvertisingKind, isShortDrama, musicFilmWritingGuide, shortDramaTopicGuide, usesShortDramaTopics } from "@toonflow/tool-scene-list/storyProject";
-import { createSkillContext, loadAgentSkills, readAdvertisingInstructions, readStoryInstructions, readStoryMethod, readViralCore } from "@/agent/skills";
+import { createSkillContext, loadAgentSkills, readAdvertisingInstructions, readCharacterCraft, readStoryInstructions, readStoryMethod, readViralCore } from "@/agent/skills";
 import { readStoryProject } from "@/utils/story";
 import { cloud } from "@/lib/cloud";
 import { currentTenant } from "@/utils/tenant";
@@ -212,8 +212,12 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
     } else if (names.includes(name)) {
       paths.push(undefined, ...(referencePaths[name] ?? []));
       if (name === "workflow" && shortDramaCommerce) {
-        const viralCore = await readViralCore(context);
+        const [viralCore, characterCraft] = await Promise.all([
+          readViralCore(context),
+          readCharacterCraft(context, { includePresets: false }),
+        ]);
         if (viralCore) documents.push(`### ${viralCore.name} / ${viralCore.scope} / ${viralCore.path}\n${viralCore.content}`);
+        for (const doc of characterCraft) documents.push(`### ${doc.name} / ${doc.scope} / ${doc.path}\n${doc.content}`);
       }
     }
     paths.push(...specialties.filter(method => method.name === name).map(method => method.path));

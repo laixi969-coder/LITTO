@@ -125,6 +125,7 @@ metadata:
 | --- | --- |
 | 选择或修改具体布光，涉及逆光、侧光、道具光、舞台或高低调 | 读取[光照方案参考](references/methods/lightingRecipes.md)，将本镜实际光源、受光区域、暗部与变化写入既有 lighting 和时间线；按需取用，不整套叠加 |
 | 准备提交生成、不确定该传哪些参数 | 读取[生成参数手册](references/generationParams.md)；六个参数（shotSpec／cast／styleReference／continueFrom／composeFilm／qc）决定底线质量，人物镜没有身份参考会被直接拒绝 |
+| 短剧连载、叙事短片、CG 动画立人设，或修复人物纸片化、台词同质化、角色视觉锚点难拆解 | 读取[鲜明角色塑造](../characterCraft/SKILL.md)；用五维骨相、专属解题算法与干净视听锚点立住主角、对手与配角，把不可变视觉特征沉淀到 `canon` 并无损交接给 `saveBreakdown` 的 `invariants`，严守干净画面默认规范 |
 | 定影调、选导演风格、需要可执行的色值比例 | 读取[导演色卡库](../directorPalettes/SKILL.md)；198 位导演的实测主色板（HEX＋画面占比）、情绪色板与光影特征，转成 `shotSpec.lighting` 与 `styleReference`。一镜只用一个导演的色板，主色由环境承载，肤色不被环境色污染 |
 | 需要导演视觉语言、选画风、把口语需求补成规范提示词 | 读取[导演与视觉风格](../gavenDirectImagePrompts/SKILL.md)；按 Dxx 导演／Pxx 摄影／Cxx 胶片／Rxx 印片代码选风格并展开成自然语言。项目已有 Look 时以项目为准，不叠加冲突风格；画风代码只定影调与成像，不改剧情与人物 |
 | 只要一份精简可读的逐镜提示词，不需要资产绑定与节点配置 | 读取[剧本转视频提示词](../gavenScriptToVideo/SKILL.md)；按动作因果与对白容量拆片段，逐镜写景别、运镜、时长、动作与表演。**片段上限以 listMediaModels 的真实 duration 为准**，不能从技能示例或型号名称推断固定秒数 |

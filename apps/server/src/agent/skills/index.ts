@@ -52,6 +52,21 @@ export async function readViralCore(context: SkillContext, signal?: AbortSignal)
   }
 }
 
+export async function readCharacterCraft(context: SkillContext, options?: { includePresets?: boolean }, signal?: AbortSignal) {
+  const skill = context.list().find(item => item.name === "characterCraft");
+  if (!skill || skill.disableModelInvocation) return [];
+  const readOptional = (path?: string) => context.read({ name: "characterCraft", scope: skill.scope, path }, signal).catch((error: NodeJS.ErrnoException) => {
+    // ACT: 自定义环境可能精简了 characterCraft 或其参考文件；不阻断主流程。
+    if (error.code === "ENOENT" || error instanceof Error && error.message.includes("技能不存在")) return undefined;
+    throw error;
+  });
+  const docs = await Promise.all([
+    readOptional(undefined),
+    ...(options?.includePresets ? [readOptional("references/format-presets.md")] : []),
+  ]);
+  return docs.filter((doc): doc is NonNullable<typeof doc> => !!doc);
+}
+
 export async function readStoryInstructions(cwd: string, signal?: AbortSignal, task = "", project?: StoryProject) {
   project ??= await readStoryProject(cwd);
   const method = await readStoryMethod(createSkillContext(cwd), project, signal);
@@ -62,11 +77,16 @@ export async function readStoryMethod(context: SkillContext, project: StoryProje
   if (isAdvertisingKind(project.brief.kind)) return readAdvertisingInstructions(context, project, signal);
   if (project.brief.kind === "shortDramaCommerce") {
     const paths = ["references/shortDramaCommerce.md", "references/methods/shortDramaStory.md", ...(project.brief.productImages?.length ? ["references/methods/productReference.md"] : [])];
-    const [documents, viralCore] = await Promise.all([
+    const [documents, viralCore, characterCraft] = await Promise.all([
       Promise.all(paths.map(path => context.read({ name: "workflow", path }, signal))),
       readViralCore(context, signal),
+      readCharacterCraft(context, { includePresets: false }, signal),
     ]);
-    return [...documents, ...(viralCore ? [viralCore] : [])].map(document => `## ${document.path}\n${document.content}`).join("\n\n");
+    return [
+      ...documents.map(document => `## ${document.path}\n${document.content}`),
+      ...(viralCore ? [`## ${viralCore.path}\n${viralCore.content}`] : []),
+      ...characterCraft.map(document => `## characterCraft/${document.path}\n${document.content}`),
+    ].join("\n\n");
   }
   let entry = await context.read({ name: "story" }, signal);
   if (isShortDrama(project.brief)) {
@@ -76,8 +96,16 @@ export async function readStoryMethod(context: SkillContext, project: StoryProje
   }
   // ACT: 只展开当前入口直接引用的创作资料，不递归加载参考库或其他技能，避免上下文无限增长。
   const paths = [...new Set([...entry.content.matchAll(/\]\((references\/[^\s)#?]+\.md)(?:#[^\s)]*)?\)/g)].map(match => match[1]!))];
-  const references = await Promise.all(paths.map(path => context.read({ name: "story", scope: entry.scope, path }, signal)));
-  return [entry.content, ...references.map(reference => `## ${reference.path}\n${reference.content}`)].join("\n\n");
+  const injectCharacterCraft = ["serial", "story", "cgAnimation"].includes(project.brief.kind);
+  const [references, characterCraft] = await Promise.all([
+    Promise.all(paths.map(path => context.read({ name: "story", scope: entry.scope, path }, signal))),
+    injectCharacterCraft ? readCharacterCraft(context, { includePresets: true }, signal) : Promise.resolve([]),
+  ]);
+  return [
+    entry.content,
+    ...references.map(reference => `## ${reference.path}\n${reference.content}`),
+    ...characterCraft.map(document => `## characterCraft/${document.path}\n${document.content}`),
+  ].join("\n\n");
 }
 
 export function createSkillContext(cwd: string): SkillContext {
