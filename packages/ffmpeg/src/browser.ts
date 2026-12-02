@@ -4,6 +4,7 @@ import type { BrowserFfmpegCommand, BrowserFfmpegFactory, BrowserFfmpegOptions, 
 
 export type { BrowserFfmpegCommand, BrowserFfmpegFactory, BrowserFfmpegOptions, BrowserFfmpegEvents } from "./browserTypes";
 export type { FfprobeData, FilterSpecification, ScreenshotsConfig } from "./types";
+export { stillPanFilter } from "./stillPan";
 
 const chainNames = new Set<string>(chainMethods);
 const runNames = new Set<string>(runMethods);

@@ -67,12 +67,16 @@ const run2 = (cmd: string, args: string[], signal?: AbortSignal) => new Promise<
 });
 
 /** ffprobe a file on disk; null when ffprobe is unavailable or the file is unreadable. */
-export async function probeFile(path: string, signal?: AbortSignal, checkVideoRange = false): Promise<Probe | null> {
-    const r = await run2("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], signal);
+export async function probeFile(path: string, signal?: AbortSignal, checkVideoRange = false, checkImageOrientation = false): Promise<Probe | null> {
+    const frame = checkImageOrientation ? ["-read_intervals", "%+#1", "-show_frames"] : [];
+    const r = await run2("ffprobe", ["-v", "error", ...frame, "-show_streams", "-show_format", "-of", "json", path], signal);
     if (r.code !== 0) return null;
     try {
         const j = JSON.parse(r.out);
         const v = (j.streams ?? []).find((s: any) => s.codec_type === "video" && s.disposition?.attached_pic !== 1);
+        // JPEG 的 EXIF 方向可只出现在解码帧上；按 FFmpeg 自动旋转后的画面尺寸排版。
+        const matrix = checkImageOrientation && [...(j.frames?.[0]?.side_data_list ?? []), ...(v?.side_data_list ?? [])].find(side => typeof side.rotation === "number");
+        const swapDimensions = matrix && Math.abs(matrix.rotation) % 180 === 90;
         let videoRange: Probe["videoRange"] = null;
         if (checkVideoRange && v) {
             const origin = Number(j.format?.start_time) || 0;
@@ -94,7 +98,7 @@ export async function probeFile(path: string, signal?: AbortSignal, checkVideoRa
         const d = Number(j.format?.duration ?? v?.duration);
         const bits = Number(v?.bits_per_raw_sample);
         const tag = (value: unknown) => typeof value === "string" && value !== "unknown" && value !== "unspecified" ? value : null;
-        return { duration: Number.isFinite(d) ? d : null, width: v?.width ?? null, height: v?.height ?? null, hasVideo: !!v, hasAudio: (j.streams ?? []).some((s: any) => s.codec_type === "audio"), videoRange,
+        return { duration: Number.isFinite(d) ? d : null, width: (swapDimensions ? v?.height : v?.width) ?? null, height: (swapDimensions ? v?.width : v?.height) ?? null, hasVideo: !!v, hasAudio: (j.streams ?? []).some((s: any) => s.codec_type === "audio"), videoRange,
           // ACT: 只保留源文件声明；缺标记不猜BT.709，raw sample位数不等于有效影像精度。
           video: v ? { codec: tag(v.codec_name), pixelFormat: tag(v.pix_fmt), bitsPerRawSample: Number.isInteger(bits) && bits > 0 ? bits : null,
             colorRange: tag(v.color_range), colorSpace: tag(v.color_space), colorTransfer: tag(v.color_transfer), colorPrimaries: tag(v.color_primaries) } : null };

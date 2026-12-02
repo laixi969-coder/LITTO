@@ -14,11 +14,12 @@
       <label>时长（秒）<input v-model.number="boards[index]!.duration" type="number" min="1" max="180" step="0.1" /></label>
       <div class="toolbar">
         <label>分镜图片<input type="file" accept="image/png,image/jpeg,image/webp" @change="upload(index, 'image', $event)" /></label>
+        <label v-if="revision.brief.kind === 'cgAnimation' && boards[index]?.image">静图运镜<select v-model="boards[index]!.stillPan"><option :value="undefined">固定</option><option value="left">镜头向左慢移</option><option value="right">镜头向右慢移</option></select></label>
         <label>配音音轨<input type="file" accept="audio/wav,audio/mpeg,audio/mp4,audio/flac" @change="upload(index, 'audio', $event)" /></label>
         <el-button :disabled="busy || !scene.speech || ((!speechModel || (needsVoice && !voice.trim())) && !(ai.openModelSetup && !speechModels.length))" @click="run(() => generateSpeech(index))">生成此场临时配音</el-button>
         <el-button :disabled="busy || (!imageModel && !(ai.openModelSetup && !imageModels.length))" @click="run(() => generateImage(index))">生成此场草图</el-button>
         <attachmentPreview v-for="kind in (['image', 'audio'] as const)" v-show="boards[index]?.[kind]" :key="kind" :directory="directory" :attachment="{ ...(boards[index]?.[kind] ?? { path: '', mimeType: 'text/plain' }), name: kind === 'image' ? '分镜图' : '临时音轨' }" />
-        <el-button v-if="boards[index]?.image" :disabled="busy" @click="delete boards[index]!.image">移除图</el-button>
+        <el-button v-if="boards[index]?.image" :disabled="busy" @click="removeImage(index)">移除图</el-button>
         <el-button v-if="boards[index]?.audio" :disabled="busy" @click="delete boards[index]!.audio">移除音轨</el-button>
       </div>
     </article>
@@ -34,7 +35,7 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 import axios from "axios";
 import { useNodeAi, type NodeMediaModel } from "@toonflow/nodes-scaffold/nodeAi";
-import { createBrowserFfmpeg } from "@toonflow/ffmpeg/browser";
+import { createBrowserFfmpeg, stillPanFilter } from "@toonflow/ffmpeg/browser";
 import { storyBoard, storyPreviewKey, type StoryAction, type StoryProject, type StoryRevision } from "@toonflow/tool-scene-list/storyProject";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import attachmentPreview from "@/components/agent/attachmentPreview.vue";
@@ -73,6 +74,11 @@ async function save() {
   await props.apply({ type: "board", revisionId: props.revision.id, values: boards.value });
   await nextTick();
   saved.value = JSON.stringify(boards.value); status.value = "预演方案已保存";
+}
+function removeImage(index: number) {
+  const board = boards.value[index]!;
+  delete board.image;
+  delete board.stillPan;
 }
 async function upload(index: number, kind: "image" | "audio", event: Event) {
   const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = "";
@@ -126,9 +132,21 @@ async function render() {
     }
     const canvas = document.createElement("canvas"); canvas.width = 1280; canvas.height = 720;
     const context = canvas.getContext("2d")!; context.fillStyle = "#171b21"; context.fillRect(0, 0, 1280, 720);
+    let panFilter = "";
     if (board.image) {
       const url = files.acquireUrl(board.image.path, board.image.mimeType);
-      try { const image = new Image(); image.src = await url.url; await image.decode(); const scale = Math.min(1280 / image.width, 560 / image.height); context.drawImage(image, (1280 - image.width * scale) / 2, 0, image.width * scale, image.height * scale); }
+      try {
+        const image = new Image();
+        image.src = await url.url;
+        await image.decode();
+        if (board.stillPan) {
+          panFilter = stillPanFilter({ direction: board.stillPan, sourceWidth: image.naturalWidth, sourceHeight: image.naturalHeight,
+            width: canvas.width, height: 560, fps: 24, frames: Math.ceil(board.duration * 24), duration: board.duration });
+        } else {
+          const scale = Math.min(1280 / image.width, 560 / image.height);
+          context.drawImage(image, (1280 - image.width * scale) / 2, 0, image.width * scale, image.height * scale);
+        }
+      }
       finally { url.release(); }
     }
     const draw = (content: string, y: number, maxLines: number) => {
@@ -145,7 +163,12 @@ async function render() {
     const imagePath = `${output}/frame${index}.png`, audioPath = board.audio?.path ?? `${output}/silence${index}.wav`, videoPath = `${output}/scene${index}.mp4`;
     await files.write(imagePath, png, true);
     if (!board.audio) await files.write(audioPath, silence(board.duration), true);
-    await new Promise<void>((resolve, reject) => ffmpeg().input(imagePath).inputOptions(["-loop 1", "-framerate 24"]).input(audioPath).videoCodec("libx264").audioCodec("aac").audioFrequency(24000).audioChannels(1).audioFilters(`apad=whole_dur=${board.duration}`).outputOptions([`-t ${board.duration}`, "-pix_fmt yuv420p", "-movflags +faststart"]).on("end", () => resolve()).on("error", reject).save(videoPath));
+    const segment = ffmpeg().input(imagePath).inputOptions(["-loop 1", "-framerate 24"]).input(audioPath);
+    if (panFilter && board.image) {
+      segment.input(board.image.path).complexFilter(`[2:v]${panFilter}[picture];[0:v][picture]overlay=(W-w)/2:0:shortest=1[board]`)
+        .outputOptions(["-map [board]", "-map 1:a:0"]);
+    }
+    await new Promise<void>((resolve, reject) => segment.videoCodec("libx264").audioCodec("aac").audioFrequency(24000).audioChannels(1).audioFilters(`apad=whole_dur=${board.duration}`).outputOptions([`-t ${board.duration}`, "-pix_fmt yuv420p", "-movflags +faststart"]).on("end", () => resolve()).on("error", reject).save(videoPath));
     segments.push(videoPath);
   }
   const command = ffmpeg(); segments.forEach(path => command.input(path));

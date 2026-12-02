@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "@toonflow/file";
+import { stillPanFilter } from "@toonflow/ffmpeg/stillPan";
 import { z } from "zod";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,7 +108,7 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
 
     // ---- inputs
     const inputs: string[][] = [];
-    const info: { hasAudio: boolean; image: boolean }[] = [];
+    const info: { hasAudio: boolean; image: boolean; width: number | null; height: number | null }[] = [];
     const preparedMedia = new Map<string, { file: string; probe: NonNullable<Awaited<ReturnType<typeof probeFile>>> }>();
     let lut = 0;
     const addInput = async (c: EClip, needVideoOnly = false) => {
@@ -124,7 +125,7 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
             const bytes = await storage.get(m.storageKey);
             if (bytes.length !== m.size || (m.hash && sha256(bytes) !== m.hash)) throw conflict("导出源素材的内容与存储记录不一致", "stale_media");
             writeFileSync(file, bytes);
-            const probe = await probeFile(file, signal, needVideoOnly && !!isVideo);
+            const probe = await probeFile(file, signal, needVideoOnly && !!isVideo, !!isImage);
             if (!probe) throw new Error(`media ${m.id} could not be read by ffprobe (${m.mime})`);
             prepared = { file, probe };
             preparedMedia.set(key, prepared);
@@ -147,8 +148,8 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
             height = Math.ceil(p.height / 2) * 2;
             renderOptionsSchema.parse({ width, height });
         }
-        inputs.push(isImage ? ["-loop", "1", "-framerate", String(e.fps), "-t", String(c.duration), "-i", file] : ["-i", file]);
-        info.push({ hasAudio: p.hasAudio, image: !!isImage });
+        inputs.push(isImage && !c.stillPan ? ["-loop", "1", "-framerate", String(e.fps), "-t", String(c.duration), "-i", file] : ["-i", file]);
+        info.push({ hasAudio: p.hasAudio, image: !!isImage, width: p.width, height: p.height });
         return inputs.length - 1;
     };
     const lutFor = (cube?: string) => { if (!cube) return undefined; const f = join(dir, `lut${lut++}.cube`); writeFileSync(f, cube); return f; };
@@ -160,6 +161,14 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
         // 保留覆盖入点的上一帧；低帧率素材的入、出点可能落在同一帧的显示区间内。
         const head = info[k].image ? `[${k}:v]` : `[${k}:V:0]trim=end=${r3(out)},`;
         const frames = Math.round(end(c) * fps) - Math.round(c.start * fps);
+        if (c.stillPan) {
+            const source = info[k];
+            if (!source.width || !source.height) throw bad("无法读取横移图片尺寸");
+            const frameStart = Math.round(c.start * fps) / fps;
+            const filter = stillPanFilter({ direction: c.stillPan.direction, sourceWidth: source.width, sourceHeight: source.height,
+                width, height, frames, fps, offset: inn - c.stillPan.sourceIn + (frameStart - c.start) * sp, duration: c.stillPan.sourceDuration, speed: sp });
+            return `[${k}:v]${filter},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black${startShift ? `,setpts=PTS+${r3(c.start)}/TB` : ""}${extra ? "," + extra : ""}`;
+        }
         // 量化两端各自的绝对帧位，补齐边界不足的一帧，避免连续剪辑逐镜漂移。
         return `${head}settb=AVTB,setpts=(PTS-${info[k].image ? "STARTPTS" : `${r3(inn)}/TB`})/${sp},fps=${fps}:start_time=0,tpad=stop_mode=clone:stop=2,trim=end_frame=${frames}${startShift ? `,setpts=PTS+${r3(c.start)}/TB` : ""},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p${extra ? "," + extra : ""}`;
     };

@@ -15,7 +15,9 @@ import type { ShotInput } from "./schema.ts";
  */
 export type Transition = { type: "cut" | "dissolve" | "fade_black"; duration: number };
 export type Track = { id: string; kind: "video" | "audio"; name: string; role?: "dialogue" | "narration" | "music" | "sfx"; muted: boolean; locked: boolean; gainDb: number };
-export type EClip = { id: string; trackId: string; type: "shot" | "media"; shotId?: string; mediaId?: string; refId?: string; start: number; duration: number; in: number; speed: number; transition: Transition; gainDb: number; fadeIn: number; fadeOut: number; label: string; auto?: boolean; linkedClipId?: string; audioDetached?: boolean; dialogueLineIndex?: number; dialogueText?: string };
+export type EClip = { id: string; trackId: string; type: "shot" | "media"; shotId?: string; mediaId?: string; refId?: string; start: number; duration: number; in: number; speed: number; transition: Transition; gainDb: number; fadeIn: number; fadeOut: number; label: string; auto?: boolean; linkedClipId?: string; audioDetached?: boolean; dialogueLineIndex?: number; dialogueText?: string;
+    stillPan?: { direction: "left" | "right"; sourceIn: number; sourceDuration: number };
+};
 export type Marker = { id: string; t: number; label: string };
 export type Duck = { underRole: "dialogue" | "narration" | "music" | "sfx"; amountDb: number };
 export type Body = { fps: number; tracks: Track[]; clips: EClip[]; markers: Marker[]; grade: Grade | null; duck: Duck | null };
@@ -161,7 +163,7 @@ export function conform(s: Scope, sequenceId: string, reset: boolean) {
 // ---------------------------------------------------------------- ops
 const num = z.number().finite();
 const tr = z.object({ type: z.enum(["cut", "dissolve", "fade_black"]), duration: num.min(0).max(10) });
-const clipIn = z.object({ trackId: z.string(), type: z.enum(["shot", "media"]), shotId: z.string().optional(), mediaId: z.string().optional(), linkedClipId: z.string().optional(), dialogueLineIndex: z.number().int().nonnegative().optional(), dialogueText: z.string().min(1).optional(), start: num.min(0), duration: num.optional(), in: num.min(0).default(0), speed: num.min(0.25).max(4).default(1), transition: tr.optional(), gainDb: num.min(-60).max(24).default(0), fadeIn: num.min(0).default(0), fadeOut: num.min(0).default(0), label: z.string().default("") });
+const clipIn = z.object({ trackId: z.string(), type: z.enum(["shot", "media"]), shotId: z.string().optional(), mediaId: z.string().optional(), linkedClipId: z.string().optional(), dialogueLineIndex: z.number().int().nonnegative().optional(), dialogueText: z.string().min(1).optional(), start: num.min(0), duration: num.optional(), in: num.min(0).default(0), speed: num.min(0.25).max(4).default(1), transition: tr.optional(), gainDb: num.min(-60).max(24).default(0), fadeIn: num.min(0).default(0), fadeOut: num.min(0).default(0), label: z.string().default(""), stillPan: z.enum(["left", "right"]).optional() });
 export const opSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("replace_source"), id: z.string(), mediaId: z.string() }),
     z.object({ type: z.literal("set_cut"), leftId: z.string(), rightId: z.string(), sourceOut: num.nonnegative(), sourceIn: num.nonnegative(), leftMediaId: z.string().optional(), rightMediaId: z.string().optional() }),
@@ -215,6 +217,7 @@ export function validateTimeline(s: Scope, t: Body) {
         if (c.start < -EPS) throw bad("clip cannot start before 0");
         const src = resolveClip(s, c);
         const media = src.mediaId ? s.get("media", src.mediaId) : null;
+        if (c.stillPan && (tk.kind !== "video" || c.type !== "media" || !src.mime?.startsWith("image/"))) throw bad("静图横移须选用视频轨上的图片素材");
         if (tk.kind === "video" && c.shotId && media) {
             const output = s.list(media.mime.startsWith("video/") ? "takes" : "keyframes", { shotId: c.shotId, mediaId: media.id })[0];
             const aspectIssue = output && mediaAspectIssue(s, output);
@@ -347,6 +350,8 @@ function apply(s: Scope, t: Body, op: Op) {
             const m = k.mediaId ? s.get("media", k.mediaId) : null;
             const dur = k.duration ?? (k.type === "shot" ? Number(sh?.duration ?? 4) : m?.duration ?? 4);
             const c = newClip({ trackId: k.trackId, type: k.type, shotId: k.shotId, mediaId: k.mediaId, linkedClipId: k.linkedClipId, dialogueLineIndex: k.dialogueLineIndex, dialogueText: k.dialogueText, start: r3(k.start), duration: r3(dur), in: k.in, speed: k.speed, gainDb: k.gainDb, fadeIn: k.fadeIn, fadeOut: k.fadeOut, label: k.label || sh?.title || "" });
+            // 按素材原时间记录整次横移，修剪、分割和变速后仍接着原来的运动。
+            if (k.stillPan) c.stillPan = { direction: k.stillPan, sourceIn: c.in, sourceDuration: c.duration * c.speed };
             t.clips.push(c);
             if (k.transition && k.transition.type !== "cut") applyTransition(t, c, k.transition);
             return;
@@ -396,6 +401,7 @@ function apply(s: Scope, t: Body, op: Op) {
             const media = s.get("media", op.mediaId);
             if (findTrack(t, c.trackId).kind !== "video" || !media?.mime.startsWith("video/")) throw bad("替换源须为视频轨的真实视频");
             c.mediaId = media.id;
+            delete c.stillPan;
             c.auto = false;
             return;
         }

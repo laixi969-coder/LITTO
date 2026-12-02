@@ -60,7 +60,10 @@ export const storyReviewSchema = z.strictObject({
   }).optional().describe("可选的因果与结尾审读。引用正文原句与场次并给出依据；局部审稿可不填"),
 });
 const media = z.strictObject({ path: storyPath, mimeType: text(150).min(1) });
-export const storyBoardSchema = z.strictObject({ sceneId: z.string().regex(/^s\d{2,3}$/), duration: z.number().finite().min(1).max(180), image: media.optional(), audio: media.optional() });
+export const storyBoardSchema = z.strictObject({
+  sceneId: z.string().regex(/^s\d{2,3}$/), duration: z.number().finite().min(1).max(180), image: media.optional(), audio: media.optional(),
+  stillPan: z.enum(["left", "right"]).optional().describe("静图预演的镜头横移方向，省略时固定"),
+}).refine(board => !board.stillPan || !!board.image, "静图横移需要分镜图片");
 export const storyReleaseSchema = z.strictObject({
   id, revisionId: id, previewId: id.optional(), media: media.optional(), channel: text(200).min(1), url: z.union([z.literal(""), z.url().refine(value => /^https?:\/\//.test(value))]),
   publishedAt: text(100).min(1), audience: text(1000).min(1), distribution: z.enum(["organic", "paid", "mixed"]),
