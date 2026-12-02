@@ -12,6 +12,7 @@ import { withAccountMcpSignal } from "@/utils/mcp/account";
 import { callControl, getConnection, listConnections } from "@/utils/mcp/control";
 import { appOperations, runAppOperation } from "@/utils/mcp/operations";
 import { listTools } from "@/utils/plugins/tools";
+import { maskSecrets } from "@/utils/secrets";
 import { authEnabled, currentTenant, workspacesRoot } from "@/utils/tenant";
 import { resolveWorkspaceDirectory } from "@/utils/workspace";
 import { isWithin, lockWorkspaceFiles, protectWorkspaceRoot, renameWorkspaceFile, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
@@ -72,9 +73,7 @@ const uiDescriptions: Record<keyof typeof uiSchemas, string> = {
 };
 
 export function redactSecrets(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redactSecrets);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, /(?:api.?key|access.?token|refresh.?token|password|secret|authorization)$|^token$/i.test(key) ? (item ? "[REDACTED]" : "") : redactSecrets(item)]));
+  return maskSecrets(value, "redact");
 }
 
 async function assertFileNotOpen(directory: string, path: string) {

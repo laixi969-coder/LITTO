@@ -9,7 +9,8 @@
     "./agent/types": "./src/agent/runtime/types.ts",
     "./autoFilm": "./src/utils/autoFilm/types.ts",
     "./agent/mentionSources": "./src/agent/mentionSources.ts",
-    "./i18n": "./src/lib/i18n.ts"
+    "./i18n": "./src/lib/i18n.ts",
+    "./secrets": "./src/utils/secrets.ts"
   },
   "scripts": {
     "routes": "bun src/core.ts",

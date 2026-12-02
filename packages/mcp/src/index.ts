@@ -95,12 +95,12 @@ export function createMcpRouter(options: McpOptions) {
   const sessions = new Map<string, Session>();
   const idleSessionMs = 60 * 60_000;
   function refreshExpiry(session: Session) {
-    if (session.access === true) return;
     if (session.expiry) session.expiry.refresh();
     else session.expiry = setTimeout(() => void session.transport.close().catch(console.error), idleSessionMs).unref();
   }
   const router = Router();
   router.use((request, response) => (options.runInRequest ?? ((_request, operation) => operation()))(request, async () => {
+    let opening: NodeStreamableHTTPServerTransport | undefined;
     try {
       const access = await options.authorize(request);
       if (!access) {
@@ -110,29 +110,32 @@ export function createMcpRouter(options: McpOptions) {
       }
       const sessionId = request.get("mcp-session-id");
       const session = sessionId ? sessions.get(sessionId) : undefined;
-      const matches = session && (access === true ? session.access === true
+      const matches = session && session.transport.sessionId === sessionId && (access === true ? session.access === true
         : session.access !== true && session.access.owner === access.owner && session.access.credential === access.credential);
       let transport = matches ? session.transport : undefined;
-      // ACT: 由传输层解析并校验首次 POST，只有有效的初始化请求才会登记会话。
       if (!sessionId && request.method === "POST") {
         if (access !== true) {
-          const owned = [...sessions.values()].filter(item => item.access !== true && item.access.owner === access.owner);
-          await Promise.all(owned.filter(item => item.access !== true && item.access.credential !== access.credential).map(item => item.transport.close()));
-          const active = owned.filter(item => item.access !== true && item.access.credential === access.credential).length;
-          if (sessions.size >= 2048 || active >= 16) {
-            response.status(429).json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: translateMessage("MCP 会话过多，请关闭空闲连接后重试") } });
-            return;
-          }
+          const stale = [...sessions.values()].filter(item => item.access !== true && item.access.owner === access.owner && item.access.credential !== access.credential);
+          if (stale.length) await Promise.all(stale.map(item => item.transport.close()));
         }
+        const owned = access === true ? 0 : [...sessions.values()].filter(item => item.access !== true && item.access.owner === access.owner).length;
+        if (sessions.size >= 2048 || owned >= 16) {
+          response.status(429).json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: translateMessage("MCP 会话过多，请关闭空闲连接后重试") } });
+          return;
+        }
+        // 校验配额与预留名额之间不能 await。SDK 确认握手后才允许使用此 ID。
+        const id = randomUUID();
         transport = new NodeStreamableHTTPServerTransport({
-          sessionIdGenerator: randomUUID,
-          onsessioninitialized: id => { sessions.set(id, next); refreshExpiry(next); },
+          sessionIdGenerator: () => id,
         });
         const next: Session = { access, transport };
         transport.onclose = () => {
           clearTimeout(next.expiry);
-          if (next.transport.sessionId) sessions.delete(next.transport.sessionId);
+          sessions.delete(id);
         };
+        sessions.set(id, next);
+        refreshExpiry(next);
+        opening = transport;
         await createServer().connect(transport);
       }
       if (!transport) {
@@ -148,6 +151,9 @@ export function createMcpRouter(options: McpOptions) {
       }
       console.error(error);
       response.status(500).json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: translateError(error) } });
+    } finally {
+      if (opening && (!opening.sessionId || response.statusCode >= 400 || response.destroyed && !response.writableFinished))
+        await opening.close().catch(console.error);
     }
   }));
   return Object.assign(router, { close: async () => {

@@ -14,7 +14,7 @@ import * as mediaProvider from "@/utils/media/provider";
 import * as transcription from "@/utils/media/transcription";
 import * as ffmpeg from "@/utils/ffmpeg";
 import * as pluginInstall from "@/utils/plugins/install";
-import conf, { removeLegacySettings } from "@/utils/conf";
+import conf, { removeLegacySettings, settingsRevision } from "@/utils/conf";
 import * as ai from "@/utils/ai";
 import * as plugins from "@/utils/plugins/tools";
 import * as nodePlugins from "@/utils/plugins/nodes";
@@ -57,6 +57,7 @@ export default {
   pluginInstall,
   conf,
   removeLegacySettings,
+  settingsRevision,
   ai,
   plugins,
   nodePlugins,

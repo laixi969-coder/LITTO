@@ -271,13 +271,8 @@ async function saveModels() {
       return { mediaProviderConfigs: { ...configs, [providerId]: { ...current, ...nextConfig } } };
     });
     if (configSaved) {
-      const maskedConfig = { ...nextConfig };
-      for (const field of ["apiKey", "accessKey", "secret"]) {
-        const value = maskedConfig[field];
-        if (typeof value === "string" && value) maskedConfig[field] = `••••${value.slice(-4)}`;
-      }
-      await saveSettings(settings => ({ mediaProviderConfigs: { ...(settings.mediaProviderConfigs as Record<string, unknown>), [providerId]: maskedConfig } }));
-      configValues.value = maskedConfig;
+      const configs = settings.value.mediaProviderConfigs as Record<string, Record<string, unknown>>;
+      configValues.value = { ...configs[providerId] };
     }
     const { data } = await axios.put<{ data: MediaProvider }>("/api/providers/media/save", {
       fileName, revision, models: values,

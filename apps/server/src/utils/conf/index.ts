@@ -88,10 +88,18 @@ function activeConfig(): Settings {
 
 const modelFields = ["customProviders", "mediaProviderConfigs", "modelSelection"] as const;
 
+export function settingsRevision(settings: Record<string, unknown>) {
+  const api = cloud();
+  if (!api) throw new Error("工作区服务未启动");
+  return api.sign(JSON.stringify(["settingsRevision", currentTenant()?.workspaceId ?? null, settings]));
+}
+
 function readConfig(c: Settings, key: string, fallback: unknown, crypto: NonNullable<ReturnType<typeof cloud>>) {
   const raw = c.get(key as never, fallback as never);
-  if (hasPlainSecrets(raw, key.split(".").at(-1))) c.set(key as never, encryptSecrets(raw, crypto.encrypt, key.split(".").at(-1)) as never);
-  return decryptSecrets(raw, crypto.decrypt);
+  const field = key.split(".").at(-1);
+  const plain = decryptSecrets(raw, crypto.decrypt, field);
+  if (hasPlainSecrets(raw, field)) c.set(key as never, encryptSecrets(plain, crypto.encrypt, field) as never);
+  return plain;
 }
 
 const tenantConf = new Proxy(config, {

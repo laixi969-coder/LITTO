@@ -124,7 +124,7 @@ export async function createApp({
   });
   app.use(languageRequest);
   await mountCloud(app);
-  if (authEnabled()) app.use("/api", rateLimit(2400));
+  if (authEnabled()) app.use("/api", rateLimit("api", 2400));
   app.use("/api", noStoreApi, requireSession);
   // ACT: 单进程最多同时缓冲两个 API 请求体；结束接收即释放，不占用长任务名额。
   let receivingBodies = 0;
@@ -163,7 +163,7 @@ export async function createApp({
     import("@/utils/mcp/control"),
     import("@/utils/mcp/account"),
   ]);
-  if (accounts) app.use("/mcp", rateLimit(600));
+  if (accounts) app.use("/mcp", rateLimit("mcp", 600));
   app.use("/mcp", createMcpRouter({
     getTools: getMcpTools,
     authorize: accounts ? accountMcpAccess : authorizeMcp,

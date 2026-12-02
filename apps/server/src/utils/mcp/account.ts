@@ -13,8 +13,10 @@ export function accountMcpStatus() {
 export function browserSession(req: Request) {
   const api = cloud();
   const tenant = currentTenant();
-  const token = api?.tokenFromHeaders({ cookie: req.get("cookie") });
-  if (!api || !tenant || !token) throw Object.assign(new Error("请在 MILI MILI 页面登录后管理 MCP"), { status: 403 });
+  const cookie = req.get("cookie");
+  const token = api?.tokenFromHeaders({ cookie });
+  if (!api || !tenant || !token || api.tokenFromHeaders({ authorization: req.get("authorization"), cookie }) !== token)
+    throw Object.assign(new Error("请在 MILI MILI 页面登录后管理 MCP"), { status: 403 });
   return {
     api, tenant, token,
     isCurrent() {

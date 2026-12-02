@@ -1,13 +1,13 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { lstatSync } from "@toonflow/file";
 import type { Context, Next } from "hono";
-import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { setCookie, deleteCookie } from "hono/cookie";
 import { all, audit, get, run, setSetting, setting, tx } from "./db.ts";
 import { config, localProductionDirectory, isDesktopMac, isShareDesktop, superAdminEmail } from "./config.ts";
 import { bad, conflict, forbidden, HttpError, now, sha256, ulid } from "./util.ts";
 import { grant } from "./credits.ts";
 import { queueWorkspacePurge, sweepWorkspacePurges } from "./storage.ts";
-import { validMutationSource } from "./requestSecurity.ts";
+import { sessionCookie, tokenFromHeaders, validMutationSource } from "./requestSecurity.ts";
 import { assertNotSsoEnforced } from "./sso-policy.ts";
 
 export type Role = "OWNER" | "ADMIN" | "EDITOR" | "VIEWER";
@@ -291,11 +291,18 @@ export function loginUser(email: string, identity?: { provider: string; subject:
             if (!setting("registrationOpen", true)) throw forbidden("暂未开放新用户注册");
             u = createUser(email, config.adminEmails.includes(email));
         }
+        if (identity) {
+            const { provider, subject } = identity;
+            if (typeof subject !== "string" || !subject.trim()) throw forbidden("第三方身份标识无效");
+            const binding = get("SELECT user_id FROM oauth_identities WHERE provider=? AND subject=?", provider, subject);
+            const otherSubject = get("SELECT 1 FROM oauth_identities WHERE user_id=? AND provider=? AND subject<>? LIMIT 1", u.id, provider, subject);
+            if ((binding && binding.user_id !== u.id) || otherSubject) throw forbidden("第三方身份与已有账号绑定不一致，请核对登录账号");
+            if (!binding) run("INSERT INTO oauth_identities VALUES(?,?,?,?)", provider, subject, u.id, now());
+        }
         for (const inv of all("SELECT * FROM workspace_invites WHERE email=? AND status='pending'", email)) {
             run("INSERT OR IGNORE INTO workspace_members VALUES(?,?,?,?)", inv.workspace_id, u.id, inv.role, now());
             run("UPDATE workspace_invites SET status='accepted' WHERE id=?", inv.id);
         }
-        if (identity) run("INSERT OR IGNORE INTO oauth_identities VALUES(?,?,?,?)", identity.provider, identity.subject, u.id, now());
         return u;
     });
     // ACT: 每次登录最多清理一千条，避免历史积压阻塞正常登录。
@@ -308,20 +315,18 @@ export function loginUser(email: string, identity?: { provider: string; subject:
 
 export function setSessionCookie(c: Context, token: string) {
     const localWindow = isDesktopMac() && new URL(c.req.url).hostname === "127.0.0.1";
-    setCookie(c, "milimili_session", token, { httpOnly: true, sameSite: "Lax", secure: config.production && !localWindow, path: "/", maxAge: SESSION_TTL_MS / 1000 });
+    setCookie(c, sessionCookie, token, { httpOnly: true, sameSite: "Lax", secure: config.production && !localWindow, path: "/", maxAge: SESSION_TTL_MS / 1000 });
 }
 
 export function logout(c: Context) {
     const t = tokenOf(c);
     if (t) run("DELETE FROM sessions WHERE token_hash=?", sha256(t));
-    deleteCookie(c, "milimili_session", { path: "/" });
+    deleteCookie(c, sessionCookie, { path: "/" });
     deleteCookie(c, "litto_session", { path: "/" });
 }
 
 export function tokenOf(c: Context): string | null {
-    const h = c.req.header("authorization");
-    if (h?.startsWith("Bearer ")) return h.slice(7);
-    return getCookie(c, "milimili_session") ?? getCookie(c, "litto_session") ?? null;
+    return tokenFromHeaders({ authorization: c.req.header("authorization"), cookie: c.req.header("cookie") });
 }
 
 /**

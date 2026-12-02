@@ -19,8 +19,6 @@ export function privateDataDirectory() {
   if (!tenant) throw Object.assign(new Error("缺少工作区身份，不能访问私有数据"), { status: 403 });
   return tenantDir(tenant.workspaceId);
 }
-/** Where projects live for the *current* caller (global data/workspaces when auth is off or outside a request). */
 export function workspacesRoot() {
-  const t = currentTenant();
-  return t && authEnabled() ? join(tenantDir(t.workspaceId), "workspaces") : join(dataDir(), "workspaces");
+  return join(privateDataDirectory(), "workspaces");
 }

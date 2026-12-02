@@ -138,6 +138,7 @@ CREATE INDEX idx_trial_reservations_workspace ON trial_reservations(workspace_id
     { id: "0016_mcpCredentials", sql: `CREATE TABLE mcp_credentials(user_id TEXT NOT NULL, workspace_id TEXT NOT NULL,
         token_hash TEXT NOT NULL UNIQUE, session_hash TEXT NOT NULL, member_since TEXT,
         PRIMARY KEY(user_id,workspace_id));` },
+    { id: "0017_identityAccount", sql: "CREATE INDEX idx_identity_user_provider_subject ON oauth_identities(user_id,provider,subject);" },
 ];
 
 export const db = await openSqlite(config.dbFile);

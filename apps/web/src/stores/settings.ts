@@ -194,13 +194,14 @@ export function saveSettings(update?: (current: Record<string, unknown>) => Reco
     if (update && !patch) return false;
     const snapshot = JSON.parse(JSON.stringify({ ...settings.value, ...patch }));
     const { data, headers } = await axios.put("/api/settings/save", { settings: snapshot }, { headers: { "x-toonflow-workspace": "1", "x-settings-revision": settingsRevision } });
-    if (data.code !== 200) throw new Error("保存设置失败");
+    if (data.code !== 200 || !data.data || typeof data.data !== "object" || Array.isArray(data.data)) throw new Error("保存设置失败");
     settingsRevision = headers["x-settings-revision"];
     settingsBaseline = settingsWithoutSelection(data.data);
     if (patch && Object.hasOwn(patch, "customProviders")) invalidateNodeModels("language");
     if (patch) {
+      const confirmed = Object.fromEntries(Object.keys(patch).map(key => [key, data.data[key]]));
       applyingSettings = true;
-      try { settings.value = { ...settings.value, ...patch }; }
+      try { settings.value = { ...settings.value, ...confirmed }; }
       finally { applyingSettings = false; }
     }
     await loadAvailableModels();

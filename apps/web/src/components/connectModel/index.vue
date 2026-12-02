@@ -179,7 +179,6 @@ watch(connectModelVisible, visible => {
   pickMedia(connected?.id ?? mediaPresetId.value);
 });
 
-const maskKey = (key: string) => (key ? `••••${key.slice(-4)}` : "");
 const errorText = (error: unknown) => axios.isAxiosError(error) ? error.response?.data?.message || "网络出了点问题，请稍后重试" : error instanceof Error ? error.message : "出错了，请重试";
 const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return "自定义服务商"; } };
 
@@ -206,8 +205,6 @@ async function saveText() {
       const list = Array.isArray(current.customProviders) ? current.customProviders : [];
       return { customProviders: [...list.filter(item => item?.id !== id), { id, label, apiUrl, protocol: preset.protocol, apiKey, models }] };
     });
-    // Do not keep the clear-text key in browser memory: swap in the masked form (the server restores the stored key from the mask).
-    await saveSettings(current => ({ customProviders: (current.customProviders as CustomProvider[]).map(item => item.id === id ? { ...item, apiKey: maskKey(apiKey) } : item) }));
     textKey.value = ""; textUrl.value = ""; textReplacing.value = false;
     ElMessage.success(`${label} 已连接`);
   } catch (error) {
@@ -238,7 +235,6 @@ async function saveMedia() {
       const configs = mediaConfigs();
       return { mediaProviderConfigs: { ...configs, [preset.id]: { ...(configs[preset.id] ?? {}), apiKey, ...(preset.secret ? { secret } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(preset.regions ? { isOverseas: mediaRegion.value } : {}) } } };
     });
-    await saveSettings(() => ({ mediaProviderConfigs: { ...mediaConfigs(), [preset.id]: { ...(mediaConfigs()[preset.id] ?? {}), apiKey: maskKey(apiKey), ...(preset.secret ? { secret: maskKey(secret) } : {}) } } }));
     mediaKey.value = mediaSecret.value = ""; mediaReplacing.value = false;
     if (preset.id === "xingsuan") {
       try {

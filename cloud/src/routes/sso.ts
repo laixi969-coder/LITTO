@@ -43,16 +43,17 @@ ssoPublic.get("/:id/callback", async (c) => {
     if (st.id !== conn.id || !c.req.query("state") || c.req.query("state") !== st.state || !c.req.query("code")) throw new HttpError(400, "invalid sso state", "bad_state");
     consumeLoginState(`sso:${conn.id}`, st.state);
     const d = await discover(conn.issuer);
-    const tr = await fetch(d.token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams({ grant_type: "authorization_code", code: c.req.query("code")!, redirect_uri: redirectUri(conn.id), client_id: conn.client_id, client_secret: decrypt(JSON.parse(conn.secret_enc)), code_verifier: st.verifier }), signal: AbortSignal.timeout(10_000) });
+    const tr = await fetch(d.token_endpoint, { method: "POST", redirect: "error", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams({ grant_type: "authorization_code", code: c.req.query("code")!, redirect_uri: redirectUri(conn.id), client_id: conn.client_id, client_secret: decrypt(JSON.parse(conn.secret_enc)), code_verifier: st.verifier }), signal: AbortSignal.timeout(10_000) });
     const tj: any = await tr.json().catch(() => ({}));
     if (!tr.ok || !tj.id_token) throw new HttpError(502, `IdP token HTTP ${tr.status}`, "sso_bad_idp");
     const claims = await verifyIdToken(tj.id_token, { issuer: conn.issuer, discoveredIssuer: d.issuer, clientId: conn.client_id, nonce: st.nonce, jwksUri: d.jwks_uri });
-    const email = String(claims.email ?? "").toLowerCase();
-    if (!email || !(claims.email_verified === true || claims.email_verified === "true")) throw new HttpError(403, "the IdP did not return a verified email", "unverified_email");
+    const address = z.string().trim().email().max(254).safeParse(claims.email);
+    if (!address.success || !(claims.email_verified === true || claims.email_verified === "true")) throw new HttpError(403, "the IdP did not return a verified email", "unverified_email");
+    const email = address.data.toLowerCase();
     if (!(JSON.parse(conn.domains) as string[]).map((x) => x.toLowerCase()).includes(domainOf(email))) throw new HttpError(403, "email domain is not allowed for this connection", "domain_not_allowed");
     const latest = get("SELECT * FROM sso_connections WHERE id=? AND enabled=1", conn.id);
     if (JSON.stringify(latest) !== JSON.stringify(conn)) throw new HttpError(409, "SSO 配置已改变，请重新登录", "sso_changed");
-    const r = loginUser(email, { provider: `sso:${conn.id}`, subject: String(claims.sub) });
+    const r = loginUser(email, { provider: `sso:${conn.id}`, subject: claims.sub });
     if (conn.workspace_id && get("SELECT 1 FROM workspaces WHERE id=? AND deleted_at IS NULL", conn.workspace_id)) {
         // INSERT OR IGNORE: an existing membership (and its role, higher or lower) is never changed by SSO login.
         run("INSERT OR IGNORE INTO workspace_members VALUES(?,?,?,?)", conn.workspace_id, r.user.id, conn.role, now());

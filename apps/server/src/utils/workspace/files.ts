@@ -1,9 +1,55 @@
-import { constants, lstatSync, copyFile, lstat, rename, unlink, realpath, writeAtomic } from "@toonflow/file";
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { constants, lstatSync, copyFile, lstat, open, rename, unlink, realpath, writeAtomic } from "@toonflow/file";
+import { createHash } from "node:crypto";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import type { Request } from "express";
 import { cloud } from "@/lib/cloud";
 import { currentTenant, authEnabled } from "@/utils/tenant";
-import { resolveWorkspace } from "@/utils/workspace";
+import { isWithin, resolveWorkspace } from "@/utils/workspace";
+
+export { isWithin };
+
+export async function readWorkspaceRevision(path: string, receive?: (revision: string, size: number, content: AsyncIterable<Uint8Array>) => Promise<void>, signal?: AbortSignal) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  try {
+    signal?.throwIfAborted();
+    const info = await file.stat();
+    if (!info.isFile()) throw Object.assign(new Error("只能读取文件"), { status: 400 });
+    const changed = () => Object.assign(new Error("文件已发生变化，请重新读取"), { status: 409 });
+    const size = info.size;
+    const hash = createHash("sha256");
+    const buffer = Buffer.allocUnsafe(Math.min(size, 128 * 1024));
+    const fits = size === buffer.length;
+    let offset = 0;
+    while (offset < size) {
+      signal?.throwIfAborted();
+      const start = fits ? offset : 0;
+      const { bytesRead } = await file.read(buffer, start, Math.min(buffer.length, size - offset), offset);
+      if (!bytesRead) throw changed();
+      hash.update(buffer.subarray(start, start + bytesRead));
+      offset += bytesRead;
+    }
+    const revision = hash.digest("hex");
+    signal?.throwIfAborted();
+    async function* content() {
+      if (fits) {
+        yield buffer;
+        return;
+      }
+      // 外部编辑器可能原地改写已打开的文件。发出末块前校验实际传输的内容。
+      const sentHash = createHash("sha256");
+      let sent = 0;
+      for await (const chunk of file.createReadStream({ start: 0, end: size - 1, signal })) {
+        sentHash.update(chunk);
+        sent += chunk.length;
+        if (sent === size && sentHash.digest("hex") !== revision) throw changed();
+        yield chunk;
+      }
+      if (sent !== size) throw changed();
+    }
+    await receive?.(revision, size, content());
+    return revision;
+  } finally { await file.close(); }
+}
 
 export async function writeWorkspaceFile(path: string, content: string | Uint8Array, exclusive = false) {
   protectStoryProject(path);
@@ -44,11 +90,6 @@ export async function renameWorkspaceFile(source: string, target: string) {
     await unlink(target).catch(error => console.warn(`重命名回滚失败：${target}`, error));
     throw err;
   }
-}
-
-export function isWithin(root: string, path: string) {
-  const offset = relative(root, path);
-  return offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
 }
 
 export async function resolveWorkspaceFile(req: Request, directory: string, path: string) {

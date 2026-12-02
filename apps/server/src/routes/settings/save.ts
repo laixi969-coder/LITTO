@@ -1,5 +1,4 @@
 import { supportsAudioPurpose } from "@toonflow/tools-scaffold/runtime";
-import { createHash } from "node:crypto";
 import u from "@/utils";
 import { Router } from "express";
 import { z } from "zod";
@@ -45,13 +44,12 @@ export default router.put("/", validateFields({ settings: z.record(z.string(), z
   }
   u.removeLegacySettings(settings);
   const expected = req.get("x-settings-revision");
-  const currentRevision = createHash("sha256").update(JSON.stringify(u.conf.get("settings", {}))).digest("hex");
-  const revision = createHash("sha256").update(JSON.stringify(settings)).digest("hex");
-  if (expected && expected !== currentRevision && revision !== currentRevision) throw Object.assign(new Error("设置或项目列表已在其他页面修改，未覆盖最新数据，请重新打开页面核对"), { status: 409 });
+  const currentRevision = u.settingsRevision(u.conf.get("settings", {}));
+  if (expected && expected !== currentRevision && u.settingsRevision(settings) !== currentRevision) throw Object.assign(new Error("设置或项目列表已在其他页面修改，未覆盖最新数据，请重新打开页面核对"), { status: 409 });
   u.conf.set("settings", settings);
   const saved = u.conf.get("settings", {});
   res.set("Cache-Control", "no-store");
-  res.set("x-settings-revision", createHash("sha256").update(JSON.stringify(saved)).digest("hex"));
+  res.set("x-settings-revision", u.settingsRevision(saved));
   await u.mcpRuntime.reloadMcpRuntime();
   res.json(success(u.mcpControl.maskAppSettings(req, saved), "设置已保存"));
 });

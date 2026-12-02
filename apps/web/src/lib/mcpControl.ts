@@ -1,4 +1,5 @@
 import { locale } from "@toonflow/i18n/vue";
+import { maskSecrets } from "@toonflow/server/secrets";
 import { onScopeDispose, shallowRef, watch, type WatchSource } from "vue";
 import { useRouter } from "vue-router";
 import type { NodeToolInfo } from "@toonflow/tools-scaffold/runtime";
@@ -46,8 +47,7 @@ export function useMcpControl() {
   const router = useRouter();
   const workspaceStore = useWorkspaceStore();
   const calls = new Map<string, AbortController>();
-  const readSettings = () => JSON.parse(JSON.stringify(settings.value, (key, value) =>
-    /(?:api.?key|token|password|secret)$/i.test(key) && value ? "[REDACTED]" : value));
+  const readSettings = () => maskSecrets(settings.value, "redact");
   const getState = () => ({
     directory: null, canvasId: null, panel: router.currentRoute.value.path.slice(1), tools: [] as NodeToolInfo[],
     ...workspaceControl.value?.getState(),

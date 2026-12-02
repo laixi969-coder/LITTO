@@ -20,14 +20,14 @@ export { storage, mediaView, saveMedia, sniff } from "./storage.ts";
 
 export { assertWorkspaceEditor, localProductionSession, resolveSession, modelPermissions, requireModelAccess, firstDesktopAccount, prepareShareWindow, resetDesktopOwnerPassword } from "./auth.ts";
 export { mcpCredentialStatus, issueMcpCredential, revokeMcpCredential, resolveMcpCredential, resolveMcpCredentialHash } from "./auth.ts";
-export { validMutationSource } from "./requestSecurity.ts";
+export { sessionCookie as SESSION_COOKIE, tokenFromHeaders, validMutationSource } from "./requestSecurity.ts";
 export type { Auth, Role } from "./auth.ts";
 export { scoped, get as dbGet, all as dbAll, run as dbRun, audit, setting } from "./db.ts";
 export { recordUsage } from "./usage.ts";
 export { configureWorkspaceMedia, linkWorkspaceProject, enqueueWorkspaceMedia, prepareWorkspaceShot } from "./workspaceMedia.ts";
 export { cancelJob, jobView } from "./jobs.ts";
 export type { GenRequest, GenResult } from "./providers/adapter.ts";
-export { encrypt, decrypt } from "./crypto.ts";
+export { encrypt, decrypt, sign } from "./crypto.ts";
 export { workspaceProduction, readWorkspaceAsset, importWorkspaceKeyframe, importWorkspaceImage, importWorkspaceAudio, importWorkspaceSpeechTake, extractContinuationFrame } from "./domain/workspaceProduction.ts";
 export { prepareKeyframeApproval, approveKeyframes } from "./domain/keyframeApproval.ts";
 export { prepareProductionDecision, applyProductionDecision } from "./domain/productionDecision.ts";
@@ -64,14 +64,6 @@ export function initCloud() {
     void sweepWorkspacePurges();
     setInterval(() => void sweepWorkspacePurges(), 60_000).unref();
     setInterval(() => sweepUploads(), 3600_000).unref();
-}
-
-export const SESSION_COOKIE = "milimili_session";
-/** Pull the session token from an Express/Node request (Authorization: Bearer … or the session cookie). */
-export function tokenFromHeaders(h: { authorization?: string; cookie?: string }): string | null {
-    if (h.authorization?.startsWith("Bearer ")) return h.authorization.slice(7);
-    const m = h.cookie?.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`));
-    return m ? decodeURIComponent(m[1]) : null;
 }
 
 export { inspectProductionQuality, productionQualityView } from "./domain/qualityInspection.ts";

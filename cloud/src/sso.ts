@@ -15,7 +15,7 @@ const guardUrl = (u: string) => {
 async function getJson(url: string, fresh = false) {
     const hit = cache.get(url);
     if (hit && !fresh && Date.now() - hit.at < TTL) return hit.v;
-    const r = await fetch(guardUrl(url), { signal: AbortSignal.timeout(10_000) });
+    const r = await fetch(guardUrl(url), { redirect: "error", signal: AbortSignal.timeout(10_000) });
     if (!r.ok) throw new HttpError(502, `IdP request failed (${r.status})`, "sso_bad_idp");
     const v = await r.json();
     cache.set(url, { at: Date.now(), v });
@@ -37,23 +37,25 @@ export const pkce = () => {
 const b64j = (s: string) => JSON.parse(Buffer.from(s, "base64url").toString());
 
 /** Verifies signature (RS256 only), iss, aud, exp, nonce. Rejects `alg:none`, HS* (key-confusion) and anything else. */
-export async function verifyIdToken(token: string, o: { issuer: string; discoveredIssuer: string; clientId: string; nonce: string; jwksUri: string }) {
-    const parts = token.split(".");
+export async function verifyIdToken(token: string, o: { issuer: string; discoveredIssuer: string; clientId: string; nonce: string; jwksUri: string; clockToleranceSeconds?: number }) {
+    const parts = typeof token === "string" ? token.split(".") : [];
     if (parts.length !== 3) throw new HttpError(401, "malformed id_token", "sso_bad_token");
     const [h, p, s] = parts;
     let head: any, claims: any;
     try { head = b64j(h); claims = b64j(p); } catch { throw new HttpError(401, "malformed id_token", "sso_bad_token"); }
+    if (!head || typeof head.kid !== "string" || !head.kid || !claims || typeof claims !== "object") throw new HttpError(401, "malformed id_token", "sso_bad_token");
     if (head.alg !== "RS256") throw new HttpError(401, `unsupported id_token alg ${head.alg}`, "sso_bad_token");
-    let jwks = await getJson(o.jwksUri);
-    let jwk = jwks.keys?.find((k: any) => k.kid === head.kid && (!k.use || k.use === "sig") && k.kty === "RSA");
-    if (!jwk) { jwks = await getJson(o.jwksUri, true); jwk = jwks.keys?.find((k: any) => k.kid === head.kid && (!k.use || k.use === "sig") && k.kty === "RSA"); } // key rotation
+    const signingKey = (jwks: any) => Array.isArray(jwks?.keys) && jwks.keys.find((key: any) => key?.kid === head.kid && key.kty === "RSA"
+        && (key.use === undefined || key.use === "sig") && (key.alg === undefined || key.alg === head.alg)
+        && (key.key_ops === undefined || Array.isArray(key.key_ops) && key.key_ops.includes("verify")));
+    const jwk = signingKey(await getJson(o.jwksUri)) || signingKey(await getJson(o.jwksUri, true));
     if (!jwk) throw new HttpError(401, "id_token signing key not found", "sso_bad_token");
     const ok = createVerify("RSA-SHA256").update(`${h}.${p}`).verify(createPublicKey({ key: jwk, format: "jwk" }), Buffer.from(s, "base64url"));
     if (!ok) throw new HttpError(401, "id_token signature invalid", "sso_bad_token");
     if (o.discoveredIssuer !== o.issuer || claims.iss !== o.issuer) throw new HttpError(401, "id_token issuer mismatch", "sso_bad_token");
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!aud.includes(o.clientId) || aud.length > 1 && claims.azp !== o.clientId) throw new HttpError(401, "id_token audience mismatch", "sso_bad_token");
-    if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp < Date.now() / 1000 - 60) throw new HttpError(401, "id_token expired", "sso_bad_token");
-    if (typeof claims.sub !== "string" || !claims.sub || claims.nonce !== o.nonce) throw new HttpError(401, "id_token nonce mismatch", "sso_bad_token");
+    if (!aud.includes(o.clientId) || (aud.length > 1 || claims.azp !== undefined) && claims.azp !== o.clientId) throw new HttpError(401, "id_token audience mismatch", "sso_bad_token");
+    if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000 - (o.clockToleranceSeconds ?? 60)) throw new HttpError(401, "id_token expired", "sso_bad_token");
+    if (typeof claims.sub !== "string" || !claims.sub.trim() || claims.nonce !== o.nonce) throw new HttpError(401, "id_token subject or nonce mismatch", "sso_bad_token");
     return claims as { sub: string; email?: string; email_verified?: boolean | string };
 }

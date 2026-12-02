@@ -35,13 +35,13 @@ setInterval(() => {
   for (const [key, bucket] of buckets) if (bucket.start < cutoff) buckets.delete(key);
 }, windowMs).unref();
 
-export function rateLimit(limit: number) {
+export function rateLimit(scope: "api" | "mcp", limit: number) {
   return (req: Request, res: Response, next: NextFunction) => {
     // req.ip 只在 app 设置 trust proxy 时才读取 x-forwarded-for，避免客户端伪造来源绕过限流。
-    const key = req.ip ?? req.socket.remoteAddress ?? "unknown";
+    const key = `${scope}:${req.ip ?? req.socket.remoteAddress ?? "unknown"}`;
     const now = Date.now();
     const bucket = buckets.get(key);
-    if (!bucket || now - bucket.start > windowMs) {
+    if (!bucket || now - bucket.start >= windowMs) {
       buckets.set(key, { start: now, count: 1 });
       return next();
     }
