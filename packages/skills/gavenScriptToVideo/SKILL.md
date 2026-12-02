@@ -2,7 +2,7 @@
 name: gavenScriptToVideo
 description: 将已经成形的中文剧本、场景或文字分镜转换为精简中文视频提示词。沿用已选模型及真实片段容量，逐镜给出景别、运镜、时长、动作、对白与表演，核对实际素材用途。用于剧本转提示词、对白戏、连续镜头和样片返修；不用于创作剧本、制作资产或直接生成媒体。
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   displayName: 剧本转视频提示词
   author: Gaven
 ---

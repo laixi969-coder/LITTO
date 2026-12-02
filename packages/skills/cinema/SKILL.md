@@ -2,7 +2,7 @@
 name: cinema
 description: 制作叙事影片、电影短片、电影式动画及武打动作场面，涵盖现代格斗、武侠兵器、仙侠法术和多人交锋：从故事意图、世界与视觉设定出发，规划镜头、人物调度、表演、摄影、光线、运动和剪辑衔接，建立资产与状态连续性，再制作关键帧和视频片段。用于电影创作及既有影片的续作、局部修改；产品广告使用 adfilm，画布与模型执行使用 workflow 和 canvas。
 metadata:
-  version: "2.5.5"
+  version: "2.5.6"
   displayName: 电影创作
   author: MILI MILI
 ---
@@ -23,7 +23,7 @@ metadata:
 - [canvas](../canvas/SKILL.md)：查询实际节点、配置、参考顺序并操作画布，不猜节点能力。
 - [continuity](../continuity/SKILL.md)：身份、服装、道具、空间、动作、光线与情绪的跨镜状态；锁定资产与版本修复。
 - [videoPromptDirector](../videoPromptDirector/SKILL.md)：独立生成段可用五板块 `final_video_prompt`，先连接资产并回读 references，再绑定实际 `{{ref N}}` 标记。正式剧情镜头仍以 ShotSpec 和 productionSpec 编译请求为准，不用独立段绕过规格。真人资产与各镜默认采用其中[清爽人物方法](../videoPromptDirector/references/cleanPortrait.md)，把肤面写入 realism.surface 并继承角色参考；既定年龄、伤势、汗水、夜景和特殊妆效优先，不改变叙事、表演与场景光向。
-- 本技能：叙事、镜头职责、表演与调度、摄影设计、剪辑节奏和电影质量验收。镜头语言细则见 [摄影与剪辑](references/shotLanguage.md)，结构与节奏见 [叙事节奏](references/pacing.md)，**对白怎么切镜见 [对白覆盖与正反打](references/coverage.md)**。对白场面的形态、轴线、双路径和先期平面图按需读取 [电影导演调度](../filmDirecting/SKILL.md)。
+- 本技能：叙事、镜头职责、表演与调度、摄影设计、剪辑节奏和电影质量验收。镜头语言细则见 [摄影与剪辑](references/shotLanguage.md)，情绪到六维机位映射、beat 骨架与 9:16 竖屏原生构图见 [情绪机位与竖屏规则](references/emotionCamera.md)，结构与节奏见 [叙事节奏](references/pacing.md)，**对白怎么切镜见 [对白覆盖与正反打](references/coverage.md)**。对白场面的形态、轴线、双路径和先期平面图按需读取 [电影导演调度](../filmDirecting/SKILL.md)。
 - **有对白先核对 coverage 表再决定拆镜**：逐句保留原文、说话人、画内/画外及声源依据、观看对象、实际音频时长和局部窗口。多轮同框、合法画外声和持续镜头可保留；按可读性、真实容量和所选模型能力决定拆镜，保持原词和原速。画外原声可以延续到听者镜头，按实际词位切画面；画内说话时保留嘴部同步。
 - **后配音先按实测声音规划再生成画面**：productionSpec(planSpeech) 复用已选声音或明确映射的旧素材，返回原速整句窗口和容量下限；导演复核后保存逐句 audio 与完整可见 coverage。配音未定、超窗或覆盖缺口只允许规划预览，不提交付费视频。容量不足重新组织有意义的表演／镜头，不拉慢打斗救援来填秒数。见 [创作准备](references/creativePreparation.md)。
 - MV 镜头另外读取 [MV 导演编排](../musicfilm/references/musicVideoDirection.md)：沿用 musicfilm 的开场悬念与故事选择，音乐和表演共同占用时间；完整内容保存到 `musicVideo` 后编译，不只写自由提示词。

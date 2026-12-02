@@ -88,13 +88,14 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
     { match: /真人|写实|逼真|拟真|照片级|质感|皮肤|塑料|蜡像|手机|视频|镜头|关键帧|生图|realism|photoreal|live.action/i, name: "continuity", paths: ["references/realism.md"] },
     { match: /创意|大纲|编剧|写.*剧本|故事开发/, name: "story", paths: [] },
     { match: /镜头|分镜|运镜|摄影|构图|机位|俯视|剖面|全景|白模|camera|cinematography/i, name: "cinema", paths: ["references/shotLanguage.md", "references/masterShots.md"] },
+    { match: /机位|构图|运镜|9:16|竖屏|竖版|压迫感|孤独感|悬念感|失控感|情绪镜头|情绪处方|提示词太平|改机位|反推机位|拉片/i, name: "cinema", paths: ["references/emotionCamera.md"] },
     { match: /场面调度|对话调度|对白调度|正反打|过肩|轴线|三角机位|力量对比|走位|blocking|staging/i, name: "filmDirecting", paths: [] },
     { match: /九宫格|九格|9\s*[宫宮格]|十六宫格|16\s*[宫宮格]|多格分镜|宫格分镜|storyboard\s*grid/i, name: "cinema", paths: ["references/storyboardGrid.md"] },
     { match: /剖面|全景|白模|空间设计|群像设计|环境|场景|反拍|反打|反向视角|换机位|真人|写实|脏旧|做旧|破败|维护状态|reverse.angle|photoreal|live.action/i, name: "workflow", paths: ["references/methods/visualDesign.md"] },
     { match: /打斗|交锋|群战|武打|武术|武侠|仙侠|拳脚|拳击|近战|对打|招式|剑术|搏击|格斗|追逐|武器|兵器|刀剑|剑斗|法术|combat|martial|fight|wuxia/i, name: "cinema", paths: ["references/combatDesign.md", "references/actionChoreography.md", "references/manjuActionDirection.md", "references/creativePreparation.md"] },
     { match: /声音|音效|混音|配音|口型|剪辑|对白|对话|dialogue/i, name: "cinema", paths: ["references/coverage.md"] },
     { match: /分段|接戏|续接|连贯|连续|长镜头|continuity/i, name: "videoPromptDirector", paths: ["references/segmentPlanning.md", "references/wardrobeContinuity.md"] },
-    { match: /修复|穿帮|失败|漂移/, name: "videoPromptDirector", paths: ["references/failureRepair.md"] },
+    { match: /修复|穿帮|失败|漂移|提示词太平|改机位|改运镜|为什么平/, name: "videoPromptDirector", paths: ["references/failureRepair.md"] },
   ];
   // ACT: 明确的任务类型优先；简短续作沿用已保存简报，不根据附件正文猜作品类型。
   const api = cloud(), tenant = currentTenant();
