@@ -4,18 +4,19 @@ const rules = [
 ] as const;
 
 export default {
-  id: "volcSpeech", label: "火山引擎 · 豆包语音", version: "1.0.0", rules,
-  readme: "使用豆包语音控制台独立创建的 API Key，不使用方舟 Key。支持语音合成与已创建的复刻音色；模型 ID 为语音资源 ID，音色 ID 从语音控制台复制。语音资源与方舟模型目录独立，内置官方已适配资源，不伪装成方舟模型同步。\n\n[官方文档](https://docs.volcengine.com/docs/DoubaoVoice/unidirectional-streaming-text-to-speech-http?lang=zh)",
+  id: "volcSpeech", label: "火山引擎 · 豆包语音", version: "1.1.0", rules,
+  readme: "使用豆包语音控制台独立创建的 API Key，不使用方舟 Key。支持语音合成 3.0 / 2.0（通过 context_texts 传入情绪与表演指令）与已创建的复刻音色；模型 ID 为语音资源 ID，音色 ID 从语音控制台复制。语音资源与方舟模型目录独立，内置官方已适配资源，不伪装成方舟模型同步。\n\n[官方文档](https://docs.volcengine.com/docs/DoubaoVoice/unidirectional-streaming-text-to-speech-http?lang=zh)",
   models: [
+    { id: "seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio", speechInstructions: true, voices: [{ title: "Vivi · 中文女声", voice: "zh_female_vv_uranus_bigtts" }] },
     { id: "seed-tts-2.0", label: "豆包语音合成 2.0", type: "audio", speechInstructions: true, voices: [{ title: "Vivi · 中文女声", voice: "zh_female_vv_uranus_bigtts" }] },
     { id: "seed-icl-2.0", label: "豆包声音复刻 2.0 · 已创建音色", type: "audio" },
   ] satisfies ProviderModel[],
   async generateAudio(request: AudioRequest): Promise<MediaAsset[]> {
     if (Object.keys(request.audioParameters ?? {}).length) throw new Error("豆包语音请通过专用字段设置参数");
-    if (!["seed-tts-2.0", "seed-icl-2.0"].includes(request.model)) throw new Error("不支持此语音资源 ID");
+    if (!["seed-tts-3.0", "seed-tts-2.0", "seed-icl-2.0"].includes(request.model)) throw new Error("不支持此语音资源 ID");
     if (!request.text.trim()) throw new Error("请填写配音文本");
     if (request.audios?.length) throw new Error("请先在豆包语音控制台创建复刻音色，再填写音色 ID；此接口不直接上传克隆音频");
-    if (request.instructions && request.model !== "seed-tts-2.0") throw new Error("声音复刻资源不支持此表演指令");
+    if (request.instructions && !["seed-tts-3.0", "seed-tts-2.0"].includes(request.model)) throw new Error("声音复刻资源不支持此表演指令");
     if (request.volume !== undefined && request.volume !== 0) throw new Error("当前未映射音量增益，请使用后期音量调整");
     if (request.speed !== undefined && (!Number.isFinite(request.speed) || request.speed < 0.5 || request.speed > 2)) throw new Error("语速须为 0.5–2");
     if (request.model === "seed-icl-2.0" && !request.voice?.trim()) throw new Error("请填写已创建的复刻音色 ID");

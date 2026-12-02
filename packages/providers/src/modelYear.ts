@@ -2,6 +2,7 @@
 // 新模型须核实发布日期后扩展此列表，否则保持隐藏。
 const verifiedModels = [
   /^bytedance\/seed-audio-1\.5\/(?:text-to-audio|voice-clone|video-to-audio|audio-separate)$/,
+  /^seed-tts-3\.0$/,
   /^nanoBanana2(?:Economy|Lite|LiteEconomy)?$/,
   /^seedance20$/,
   /^(?:Qwen\/)?Qwen3[-_]TTS(?:[-_].*)?$/i,

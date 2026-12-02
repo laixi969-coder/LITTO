@@ -5,7 +5,7 @@ import { readStoryProject } from "@/utils/story";
 import { cloud } from "@/lib/cloud";
 import { currentTenant } from "@/utils/tenant";
 import { workspaceProject } from "@/utils/media/jobs";
-import { isSeedance2Model, selectedModel } from "@/utils/modelSelection";
+import { isKlingOmniModel, isSeedance2Model, selectedModel } from "@/utils/modelSelection";
 import { getMediaProvider } from "@/utils/media/provider";
 
 type SkillTools = Pick<ToolDefinition, "name" | "parameters">[];
@@ -33,14 +33,15 @@ export async function loadStoryWritingContext(cwd: string, tools: SkillTools, ta
 async function selectedVideoSkillModel() {
   const model = selectedModel("video");
   if (!model) return undefined;
-  if (!/^ep[-_]/i.test(model.modelId)) return { ...model, seedance: isSeedance2Model(model.modelId) };
+  if (!/^ep[-_]/i.test(model.modelId)) return { ...model, seedance: isSeedance2Model(model.modelId), klingOmni: isKlingOmniModel(model.modelId) };
   // ACT: 火山接入点隐藏型号，只用当前供应商中同一 ID 的已配置名称判断；不能从任务或其他连接猜测。
   try {
     const provider = await getMediaProvider(model.providerId);
     const configured = provider.models.find(item => item.type === "video" && item.id === model.modelId);
-    return { ...model, seedance: isSeedance2Model(configured?.label ?? "") };
+    const label = configured?.label ?? "";
+    return { ...model, seedance: isSeedance2Model(label), klingOmni: isKlingOmniModel(label) };
   } catch {
-    return { ...model, seedance: false };
+    return { ...model, seedance: false, klingOmni: false };
   }
 }
 
@@ -48,16 +49,21 @@ export async function loadModelSkillContext(cwd: string, tools: SkillTools, task
   const model = await selectedVideoSkillModel();
   if (!model) return "当前尚未选定视频模型，不启用任何模型专项格式；不能把技能默认值当作模型选择。";
   const status = `当前视频模型：${model.providerId} / ${model.modelId}。以此选择替代本轮旧模型快照；其他模型的专项格式与能力假设停止适用，保留创作规格并按当前真实模式重新编译。`;
-  if (!model.seedance) return `${status}\n当前未匹配到型号专项，使用通用摄影、动作与连续性方法，能力以 listMediaModels 和实际节点回读为准，不借用 Seedance/Higgsfield 等其他模式的参数。接入点型号不明时先核对配置，不能假称已加载。`;
-  if (!canReadSkills(tools)) return `${status}\n技能正文读取未开启，未加载 Seedance 专项规则，不能声称已使用。`;
+  const specialty = model.seedance
+    ? { label: "Seedance", path: "references/seedanceDirector.md" }
+    : model.klingOmni
+      ? { label: "可灵 O3 Omni", path: "references/klingOmniDirector.md" }
+      : undefined;
+  if (!specialty) return `${status}\n当前未匹配到型号专项，使用通用摄影、动作与连续性方法，能力以 listMediaModels 和实际节点回读为准，不借用 Seedance/可灵 O3 Omni/Higgsfield 等其他模式的参数。接入点型号不明时先核对配置，不能假称已加载。`;
+  if (!canReadSkills(tools)) return `${status}\n技能正文读取未开启，未加载 ${specialty.label} 专项规则，不能声称已使用。`;
   const skill = loadAgentSkills(cwd).skills.find(item => item.name === "workflow");
-  if (!skill || skill.disableModelInvocation && !explicitlyNamesSkill(task, skill.name)) return `${status}\nworkflow 缺失或已关闭自动调用，未加载 Seedance 专项规则。`;
+  if (!skill || skill.disableModelInvocation && !explicitlyNamesSkill(task, skill.name)) return `${status}\nworkflow 缺失或已关闭自动调用，未加载 ${specialty.label} 专项规则。`;
   try {
     const context = createSkillContext(cwd);
-    const documents = await Promise.all([undefined, "references/seedanceDirector.md"].map(path => context.read({ name: "workflow", path })));
+    const documents = await Promise.all([undefined, specialty.path].map(path => context.read({ name: "workflow", path })));
     return [status, ...documents.map(document => `### ${document.name} / ${document.scope} / ${document.path}\n${document.content}`)].join("\n\n");
   } catch (error) {
-    return `${status}\nSeedance 专项规则读取失败：${error instanceof Error ? error.message : String(error)}。模型选择已保存，不因技能缺项重复选择或假称已加载。`;
+    return `${status}\n${specialty.label} 专项规则读取失败：${error instanceof Error ? error.message : String(error)}。模型选择已保存，不因技能缺项重复选择或假称已加载。`;
   }
 }
 
@@ -71,10 +77,11 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   const commercialProject = isAdvertisingKind(project.brief.kind);
   const advertising = commercialProject || /adfilm|brandFilm|商业广告|广告|品牌片|产品片|带货|\bugc\b|探店|餐厅推广/i.test(task);
   const story = /剧情|剧本|故事|短剧|漫剧|中剧|电影|story/i.test(task) || !!topicGuide && /集|大纲|框架|写|创作|继续|接着/.test(task);
-  const videoSound = /配音|旁白|画外音|配乐|背景音乐|分轨|\bbgm\b|seed\s*audio\s*1\.5|voice[ -]?over|dubbing|background music/i.test(task);
+  const videoSound = /配音|旁白|画外音|配乐|背景音乐|分轨|\bbgm\b|seed\s*audio\s*1\.5|seed\s*tts\s*[23](?:\.0)?|豆包语音|念稿腔|播音腔|解说腔|声线|气口|voice[ -]?over|dubbing|background music/i.test(task);
   const music = /\bmv\b|musicFilm|音乐视频|音乐短片|音乐电影/i.test(task) || !advertising && !story && /歌曲|演唱|唱跳/.test(task);
   const topics = [
-    { match: /人物|角色|表演|表情|眼神戏|活人感|对白|对话|演唱|唱跳|反应|演技|vlog|自拍|performance|dialogue|facial|micro.?expression/i, name: "cinema", paths: ["references/performanceDirection.md", "references/creativePreparation.md", "references/humanPerformance.md"] },
+    { match: /人物|角色|表演|表情|微表情|情绪戏|哭戏|面瘫|假笑|蜡像|情绪转折|视线轨迹|眼神戏|活人感|对白|对话|口播|演唱|唱跳|反应|演技|vlog|自拍|performance|dialogue|facial|micro.?expression/i, name: "cinema", paths: ["references/performanceDirection.md", "references/creativePreparation.md", "references/humanPerformance.md"] },
+    { match: /emotionDirector|情绪戏|微表情|哭戏|面瘫|假笑|蜡像|念稿腔|播音腔|解说腔|口播|即梦|可灵|kling|jimeng/i, name: "emotionDirector", paths: [] },
     { match: /资产|角色卡|三视图|四视图|妆造|服装|道具|场景设计/, name: "workflow", paths: ["references/assets.md", "references/methods/visualDesign.md"] },
     { match: /妆造|服装|换装|妆发|衣装/, name: "workflow", paths: ["references/methods/characterStyling.md"] },
     { match: /布光|灯光|光线|调色|滤镜|色板|材质|质感|视频|镜头|关键帧|生图|vlog|自拍|明亮|lighting|grading|filter/i, name: "workflow", paths: ["references/methods/colorAndLight.md"] },
@@ -104,7 +111,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   const savedKind = project.version > 0 ? project.brief.kind : sequenceKinds.size === 1 ? [...sequenceKinds][0] : project.brief.kind;
   const cgAnimation = savedKind === "cgAnimation";
   // ACT: 先读取已保存的制作上下文再判断入口，避免“再快一点”等续作指令在专项路由前被漏掉。
-  if (!explicitNames.length && !videoSound && !music && !advertising && !story && !shortDrama && !cgAnimation && !selectedTopics.length && !specialties.length && !/视频|短片|漫剧|影调|改光|分镜|场景|生成|制作|继续|接着|这部作品|旅拍|婚礼|旅行|vlog|小清新|自然光|清透色彩|中式园林|月洞门|游廊|东方奇境|巨物花木|云上天宫|东方梦境|提示词|videoPromptDirector/i.test(topicText)) return topicGuide;
+  if (!explicitNames.length && !videoSound && !music && !advertising && !story && !shortDrama && !cgAnimation && !selectedTopics.length && !specialties.length && !/视频|短片|漫剧|影调|改光|分镜|场景|生成|制作|继续|接着|这部作品|旅拍|婚礼|旅行|vlog|小清新|自然光|清透色彩|中式园林|月洞门|游廊|东方奇境|巨物花木|云上天宫|东方梦境|提示词|videoPromptDirector|emotionDirector|情绪戏|微表情|哭戏|面瘫|假笑|蜡像|口播|即梦|可灵/i.test(topicText)) return topicGuide;
   if (!canReadSkills(tools)) {
     return [topicGuide, "## 制作技能状态\n本轮技能正文读取未开启，未自动加载制作技能；不能声称已使用。"].filter(Boolean).join("\n\n");
   }
@@ -127,7 +134,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
     && !imagePrompt && !scriptPrompt && !standalonePrompt
     && !/改写|重写|续写|完善故事|创作剧本|创作故事|大纲|生成|出图|制作|成片|资产|角色卡|三视图/.test(taskIntent);
   // ACT: 文字/单图专项只加载自己的方法；正式制作不预读互斥的五板块输出协议。
-  const focusedNames = explicitNames.filter(name => ["videoSound", "gavenDirectImagePrompts", "gavenScriptToVideo", "gavenQingluAllegory", "insight", "directorPalettes", "breakdown", "canvas"].includes(name));
+  const focusedNames = explicitNames.filter(name => ["videoSound", "emotionDirector", "gavenDirectImagePrompts", "gavenScriptToVideo", "gavenQingluAllegory", "insight", "directorPalettes", "breakdown", "canvas"].includes(name));
   const names = focusedNames.length ? [...focusedNames] : imagePrompt ? ["gavenDirectImagePrompts"] : scriptPrompt ? ["gavenScriptToVideo"]
     : storyOnly ? [primary] : storyboardOnly ? ["cinema", "continuity"] : ["workflow", primary, "cinema", "continuity", ...(standalonePrompt ? ["videoPromptDirector"] : [])];
   if (videoSound && !names.includes("videoSound")) names.unshift("videoSound");
@@ -160,12 +167,18 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
     { name: "cinema", path: "references/cinematicCg.md" },
     { name: "cinema", path: "references/cinematicCgPrompts.md" },
   );
-  const videoModel = names.includes("workflow") || names.includes("gavenScriptToVideo") ? await selectedVideoSkillModel() : undefined;
-  if (names.includes("gavenScriptToVideo") && videoModel?.seedance && !names.includes("workflow")) names.push("workflow");
+  const videoModel = names.includes("workflow") || names.includes("gavenScriptToVideo") || names.includes("emotionDirector") ? await selectedVideoSkillModel() : undefined;
+  if (names.includes("gavenScriptToVideo") && (videoModel?.seedance || videoModel?.klingOmni) && !names.includes("workflow")) names.push("workflow");
   const context = createSkillContext(cwd);
   const documents: string[] = topicGuide ? [topicGuide] : [];
   const warnings: string[] = [];
   // ACT: 镜头语言是制作基础；其他专项按任务、简报和待制作镜头预读，避免全量知识挤占上下文。
+  const emotionReferences = [
+    ...((/即梦|jimeng|seedance/i.test(topicText) || videoModel?.seedance) ? ["references/jimengTemplate.md"] : []),
+    ...((/可灵|kling|\bo3\b|omni/i.test(topicText) || videoModel?.klingOmni) ? ["references/klingOmniTemplate.md"] : []),
+    ...(videoSound || /配音|音色|念稿腔|播音腔|解说腔|声线|气口|eleven/i.test(topicText) ? ["references/voiceActingTemplates.md"] : []),
+    ...(/口播|干货|对照|翻车|主理人/i.test(topicText) ? ["references/hostShortVideoWorkflow.md"] : []),
+  ];
   const referencePaths: Record<string, string[]> = {
     videoPromptDirector: ["references/segmentPlanning.md", ...(standalonePrompt ? ["references/fiveBlockWriting.md"] : [])],
     cinema: ["references/shotLanguage.md", "references/movementDirection.md", "references/referenceQuality.md"],
@@ -178,6 +191,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
     chineseGardenDirector: ["references/spaceAndLight.md"],
     orientalEpicDirector: ["references/scaleAndStructure.md", "references/dreamSpace.md"],
     gavenScriptToVideo: ["references/camera-motion.md", "references/performance.md", "references/continuity-qc.md"],
+    emotionDirector: emotionReferences,
     filmDirecting: [],
   };
   if (shortDramaCommerce) referencePaths.workflow.push("references/shortDramaCommerce.md", "references/methods/shortDramaStory.md");
@@ -188,6 +202,7 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   if (storyboardOnly) referencePaths.cinema = ["references/shotLanguage.md", "references/movementDirection.md", "references/performanceDirection.md", "references/coverage.md"];
   // ACT: 默认视频模型在开始本轮前已选定时预读模型规则；中途切换仍须按工具返回的实际模型读取。
   if (names.includes("workflow") && videoModel?.seedance) referencePaths.workflow.push("references/seedanceDirector.md");
+  if (names.includes("workflow") && videoModel?.klingOmni) referencePaths.workflow.push("references/klingOmniDirector.md");
   // 仅拆分镜仍需当前场面的动作、表演与真实感方法；不重新加载故事开发或资产生产。
   if (!focused || storyboardOnly) for (const topic of selectedTopics) {
     if (topic.name !== "story" && (!focused || names.includes(topic.name))) referencePaths[topic.name].push(...topic.paths);

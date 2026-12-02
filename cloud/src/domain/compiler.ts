@@ -444,6 +444,21 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         };
     }
     const externalModelId = model.limits.workspaceExecution ? JSON.parse(model.externalModelId)[1] : model.externalModelId;
+    const isKlingOmni = typeof externalModelId === "string"
+        && /(?:^|[/_-])kling(?:[-_ ]?video)?[-_ ]?(?:v?3(?:\.0)?|o3)[-_ ]?omni(?:$|[/_-])/i.test(externalModelId);
+    if (kind === "video" && isKlingOmni) {
+        // ACT: 可灵 O3 Omni 已有首帧或身份参考时，收敛角色静态外貌描述，防止文字与像素参考冲突造成五官漂移。
+        const hasVisualAnchor = !!extra.startFrameMediaId || inputs.some(input => input.sent && ["START_FRAME", "IDENTITY"].includes(input.role));
+        if (hasVisualAnchor) {
+            sections.subject = J(assets.map(asset => ["Character", "Creature"].includes(asset.type)
+                ? `${asset.name} (${asset.type})`
+                : `${asset.name} (${asset.type}${asset.description ? ": " + clean(asset.description, asset.name) : ""})`));
+            sections.frameContinuity = J([
+                sections.frameContinuity,
+                "可灵 O3 Omni 主体已由首帧或身份参考绑定，禁止重述年龄、发型、脸型与配饰等静态外貌；聚焦本镜服装变化、连续生理微表情、视线落点转移、克制肢体动作及原生发声气口。",
+            ]);
+        }
+    }
     if (kind === "video" && externalModelId === "viduq4-preview") {
         // ACT: Q4 接收自然语言；保留显式规格，把通用教学段落留在导演层，不让其淹没执行节拍。
         // 这只是投喂整理，不表示 Q4 支持逐秒硬控制或 Seedance 的专用声音语法。
@@ -535,6 +550,12 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         });
         if (budget.overloaded) warnings.push(`运动预算提醒：当前评估 ${budget.score}/${budget.ceiling}（主体${budget.breakdown.subject}+运镜${budget.breakdown.camera}+环境${budget.breakdown.environment}，时长×${budget.breakdown.durationMultiplier}，修正+${budget.breakdown.modifiers}）；${budget.advice.join("；")}`);
         if (budget.nightBeautifyRisk) warnings.push(`夜景防美化提醒：${budget.nightAdvice}`);
+        const abstractEmotion = /大哭|痛哭|号啕|暴怒|狂笑|非常伤心|很伤心|非常生气|很生气|很开心|非常开心|十分激动|极度愤怒/;
+        const performanceDetail = [shot.performance?.gesture, shot.performance?.timing, sections.timeline].filter(Boolean).join(" ");
+        const hasPhysicalCue = /眉|眼|睑|睫|瞳|视线|目光|鼻|唇|嘴角|下颌|喉结|吞咽|呼吸|吸气|叹|肩|手|指|重心|转身|抬头|低头|停住|后退|前倾/.test(performanceDetail);
+        if (actors.length && abstractEmotion.test([shot.performance?.emotion, shot.action].filter(Boolean).join(" ")) && !hasPhysicalCue) {
+            warnings.push("表演拆解提醒：当前人物镜头含粗颗粒抽象情绪词但缺少具体生理与视线动作，建议拆解为眉眼、鼻翼、喉结、嘴角的克制肌肉拮抗与视线落点转折，避免面瘫或五官乱飞");
+        }
     }
     for (const key of ["surface", "imaging", "world", "cinematic", ...(kind === "video" ? ["motion"] : [])]) {
         if (!shot.realism?.[key]?.trim()) warnings.push(`未填写真实感规格：${key}`);

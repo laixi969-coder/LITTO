@@ -69,7 +69,7 @@ metadata:
 
 电影或电影感镜头的摄影设计，先读取[专业摄影与剪辑方法](../cinema/references/shotLanguage.md)，再填写镜头规格和编译提示词；沿用当前 Look，不继承其他项目的手机、纪实或广告风格。Look 按时段与场景分档：当前镜头是日景、室内白昼或清晨黄昏时，按当时段的实际光源组织光色，不把夜档的低照度、色温与低饱和基底套到非夜景画面；项目 Look 只有一档影调且含日景段落时，先补分档再继续。
 
-先形成镜头职责、摄影、表演、光线、起止状态、参考用途及锁定要求，再按实际模型能力编译提示词。只有当前实际选用 Seedance 2 系列时，才读取[Seedance 模型规则](references/seedanceDirector.md)。这份规则约束对应模型的格式与执行，不能改写已经确认的电影或音乐创作意图。切换模型后退出专用规则，保留创作规格。
+先形成镜头职责、摄影、表演、光线、起止状态、参考用途及锁定要求，再按实际模型能力编译提示词。只有当前实际选用 Seedance 2 系列时，才读取[Seedance 模型规则](references/seedanceDirector.md)；实际选用可灵 3.0 Omni（`kling-3.0-Omni` / `kling-video-v3-omni`）时，读取[可灵 O3 Omni 模型规则](references/klingOmniDirector.md)。这些规则约束对应模型的格式与执行，不能改写已经确认的电影或音乐创作意图。切换模型后退出旧专项规则，保留创作规格。
 
 ### 禁令：「写实」不是「做旧」
 
@@ -137,7 +137,7 @@ metadata:
 | 用户指定青绿寓言、东方超现实绘画画风 | 读取[青绿寓言画风](../gavenQingluAllegory/SKILL.md)；仅在该画风被明确要求时使用，不替代写实基底 |
 | 选角、候选人物、角色生成、系列人像或摄影参考转译 | 读取[选角与角色生成](references/methods/characterCasting.md)，按电影、MV、广告任务区分身份、造型、摄影与当场状态；全局默认干净、完整、清晰，明确例外限定对象和时段 |
 | 妆发、服装搭配、换装、卸妆或持续外观状态 | 读取[妆造设计](references/methods/characterStyling.md)，将人物处境、当前造型、变化时点与参考分工落实到现有资产和镜头；现代真人 MV 人物资产或精致人像参考在出图前应用其中的肤面、妆发与搭配标准 |
-| 对白、倾听、无声反应、情绪变化、群像，或修复僵硬表演 | 规划或修复前读取[表演指导](../cinema/references/performanceDirection.md)，按剧情、唱跳或产品互动选择重点，落实角色目标、触发、目光与节拍；复用现有字段和单一时间线，不叠加上游技能全文 |
+| 对白、倾听、无声反应、情绪变化、群像，或修复僵硬表演 | 规划或修复前读取[表演指导](../cinema/references/performanceDirection.md)，涉及微表情情绪戏、防面瘫假笑、防碎块肢体边界、防念稿腔配音或真人口播干货对照短视频时结合[人物情绪与声线导演](../emotionDirector/SKILL.md)；复用现有字段和单一时间线，不叠加上游技能全文 |
 | 需要转场、J/L cut、多轨、字幕、精调切点 | 生成链路只负责素材与顺序，**精剪不进生成**。调 `POST /api/ai/media/timeline` 导出 OpenTimelineIO 与 CMX3600 EDL（`composeFilm` 合成后也会自动导一份到 `assets/timeline/`），交给 filmcraft / 达芬奇 / Premiere 剪。EDL 带 `* SOURCE FILE:` 绝对路径，导入时能自动链接素材 |
 | 批量生成（一次超过 5 镜或合计超过 60 秒） | **先调 `POST /api/ai/media/estimate` 报价**：给 providerId/modelId/duration/resolution，返回这一批的条数、秒数、参考积分，以及最近 24 小时已消耗多少。把报价和「已经烧了多少」一起报给用户，得到明确同意再提交。额度是真实货币，不是沙盒 |
 | 一镜里的人物在左在右、过谁的肩、机位放哪、有没有跳轴 | 先读取[电影导演调度](../filmDirecting/SKILL.md) 决定 I/A/L 形态、轴线和工作区，再做**走位板**：调 `POST /api/ai/media/blocking`，给房间尺寸、人物坐标与朝向、每个机位的坐标与视线，返回一张俯视图 SVG、每镜的空间描述（主体居中 + 前景压在哪侧）、以及**跳轴判定**。结构存 `assets/blocking.json`，写提示词时直接取 `blocking` 字段，不要自己编左右 |
@@ -165,7 +165,7 @@ metadata:
 | 世界与资产 | World/Look、角色、服装、场景与道具版本和参考用途 | [资产制作](references/assets.md)、[电影创作](../cinema/SKILL.md) |
 | 镜头规划 | ShotSpec、职责、起止状态、摄影/表演及预期衔接 | [摄影与剪辑](../cinema/references/shotLanguage.md) |
 | 关键帧与视频 | 关键帧候选、人工采用的 Hero Frame、视频 Take 与实际反馈 | [画布执行](references/canvasExecution.md)、[状态与交付](references/stateAndDelivery.md) |
-| 模型专用编译 | 对应模型支持的格式、时长、参考与降级 | [Seedance 模型规则](references/seedanceDirector.md)（仅实际选用时） |
+| 模型专用编译 | 对应模型支持的格式、时长、参考与降级 | [Seedance 模型规则](references/seedanceDirector.md) / [可灵 O3 Omni 模型规则](references/klingOmniDirector.md)（仅实际选用时） |
 
 按镜头保存规格和关键帧候选，采用 Hero Frame 后生成视频 Take。模型支持多镜片段且用户采用该方案时才合并执行，仍保留各镜版本和起止状态。连线传递素材，不代表审批或自动调度。
 

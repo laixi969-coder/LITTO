@@ -95,6 +95,13 @@ export async function createApp({
       // ACT: 仅升级已知内置版本，已编辑过的模型和供应商代码由用户手动更新。
       if (["55852d16f37843d380c3ccfdf0d46b3c6a4ea2d87558518f3d1be0536b348ba0", "bd646c33ea48d87e34c076826455f2e1d365df3fbd41763b9868fae068c5af90", "66c885a0111a8d6c0d21376a0c24c6fa809d11e3982d96c8b8c6f13e84f55b6e", "b0f234bf709c59cbab426193cc986846436fdb3409fddc3dce1b48aca4d31c6a"].includes(previous)) await writeAtomic(atlasCloudTarget, await readFile(resolve(providersRoot, "media/atlasCloud.ts")));
     }
+    const volcSpeechTarget = resolve(dataDirectory, "providers/volcSpeech.ts");
+    const volcSpeechInfo = await lstat(volcSpeechTarget).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return null; throw error; });
+    if (volcSpeechInfo?.isFile() && !volcSpeechInfo.isSymbolicLink()) {
+      const previous = createHash("sha256").update(await readFile(volcSpeechTarget)).digest("hex");
+      // ACT: 仅升级已知内置旧版，保留用户对供应商文件的修改。
+      if (["98d42f68042d82bb49a4ddfd2f7f08d3e2659a3086c8bf3e766e845628caf5fa", "049b3f45d2c97eeee3e4e441b995a5d397b722c27ba559366b5cf280e7943591"].includes(previous)) await writeAtomic(volcSpeechTarget, await readFile(resolve(providersRoot, "media/volcSpeech.ts")));
+    }
     await initializePlugins(resolve(dataDirectory, "providers"), resolve(providersRoot, "media"), autoInstallProviders);
   }
   if (dataDirectory && skillsRoot) await syncBuiltins(resolve(dataDirectory, "skills"), skillsRoot, "skills");

@@ -18,6 +18,23 @@ metadata:
 | BGM | 指定无歌词、无人声的配乐，写清乐器、节奏、进入和退出的画面动作。只要 BGM 时保留现场声和对白。 | 音乐单独铺轨，按对白窗口降低增益，设好淡入淡出。 |
 | 调整已有混合声音 | 有原始独立轨时直接编辑。只有混音时，按用户要调整的成分请求分轨，逐轨试听是否残留人声或原音乐。 | 保留原始媒体，在副本或指定轨上采用。混音与其组成分轨同时开启会叠响。 |
 
+## 防 AI 腔：声音表演四层导演指令
+
+写固定角色配音（`voiceProject`）或自由配音（`Seed Audio 1.5`）时，用以下四层替代“悲伤/开心”等笼统标签，专治播音腔与短剧解说腔（更多模板见 [独立音色情绪模板](../emotionDirector/references/voiceActingTemplates.md)）：
+
+1. **角色底色**：明确年龄感、声区颗粒感、生活化聊天感，显式要求`严禁播音腔与短剧解说腔`。
+2. **戏剧状态**：写具体关系与心理处境（如`被猜中痛点后的促狭调侃`、`委屈到极点仍拼命压抑的沙哑鼻音`）。
+3. **呼吸与气口**：交代起始吸气、短停顿、吞咽或句尾轻叹位置。
+4. **重音落点**：指明需要咬字加重或语调微扬的关键词，用语速快慢交替制造张力。
+
+**落点与防污染铁律**：
+- 固定角色配音（`Seed TTS 3.0 / 2.0`、`Seed Audio 1.5 voice-clone`、`Qwen-TTS`、`CosyVoice`）：层 01 写入 `roles[].speechStyle`，层 02–04 写入 `lines[].emotion` 与 `lines[].delivery`（服务端自动组装为 `instructions`）；**`lines[].text` 必须保留纯净原句**，只用自然标点，严禁把 `/`、`//`、`（吸气）`、`[sighs]` 或网页滑块参数写进原句。
+- 自由 `Seed Audio 1.5`（`text-to-audio` / `video-to-audio`）：四层演法全部写在**引号外**，引号内只写逐字原句。
+
+## 用豆包语音 Seed TTS 3.0 / 2.0 生成角色配音
+
+`volcSpeech` 已接入 `seed-tts-3.0` 与 `seed-tts-2.0`（均声明 `speechInstructions: true`），通过火山 V3 接口把 `role.speechStyle + line.emotion + line.delivery` 自动映射至 `additions.context_texts`（上下文情绪引导指令，不污染原句）；`seed-icl-2.0`（声音复刻）当前不支持 `instructions`。配音参数中的语速由 `lines[].speed` 映射为 `speech_rate`，不要在指令文本中写网页端滑块数值。
+
 ## 用 Seed Audio 1.5 生成视频音轨
 
 先用 `listMediaModels` 核对当前选择、配置与用途。下表为 Atlas Cloud 已接入的型号，公共前缀为 `bytedance/seed-audio-1.5/`。其他供应商沿用其真实字段。用户只要方案或提示词时直接交付文字。

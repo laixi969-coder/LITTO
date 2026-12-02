@@ -22,6 +22,10 @@ export function isSeedance2Model(modelId: string) {
   return /(?:^|[-_. /])seedance(?:[-_. /]*v)?[-_. /]*2(?=$|[-_. /])/i.test(modelId);
 }
 
+export function isKlingOmniModel(modelId: string) {
+  return /(?:^|[-_. /])kling(?:[-_. /]*video)?[-_. /]*(?:v?3(?:\.0)?|o3)[-_. /]*omni(?=$|[-_. /])/i.test(modelId);
+}
+
 export function isSelectedModel(kind: ModelKind, providerId: string, modelId: string) {
   const selected = selectedModel(kind);
   return selected?.providerId === providerId && selected.modelId === modelId;
