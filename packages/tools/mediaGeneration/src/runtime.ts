@@ -3,6 +3,7 @@ import { cameraTrajectorySchema, videoStoryboardSchema, visualModifiersSchema, r
 import { techniquePlan } from "./filmTechniques";
 
 export type { MediaModel, MediaReference, MediaGenerationRequest, GeneratedMedia, MediaContext } from "@toonflow/tools-scaffold/runtime";
+export { evaluateMotionBudget, type MotionBudgetInput, type MotionBudgetResult } from "./motionBudget";
 
 /**
  * 肤质两条路径：资产与商业镜头要干净基准，生活与纪实镜头留极少量自然油光。

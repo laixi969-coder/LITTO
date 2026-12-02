@@ -7,6 +7,7 @@ import { coverageCheck, readCoverage } from "@/utils/media/coverage";
 import { dailySpend } from "@/utils/media/spend";
 import { readBlocking } from "@/utils/media/blocking";
 import { inspectVideoPrompt } from "@/utils/media/videoPrompt";
+import { evaluateMotionBudget } from "@toonflow/tool-media-generation/runtime";
 
 export type CheckLevel = "block" | "warn" | "info";
 
@@ -139,6 +140,34 @@ export async function preflight(cwd: string, options: { shotSpec?: Record<string
       detail: missing.length ? `缺少 ${missing.join("、")}，模型会自行补空` : "景别/运镜/光线/动作齐备",
       rule: "镜头规格 shotSpec",
     });
+  }
+
+  // 4.5 运动预算与夜景防美化提醒：生成前预警过载与常见跨模型跑偏，不硬拦截。
+  if (options.shotSpec || options.prompt) {
+    const budget = evaluateMotionBudget({
+      prompt: options.prompt,
+      shotSpec: options.shotSpec,
+      duration: options.duration,
+    });
+    const parts = `主体${budget.breakdown.subject}+运镜${budget.breakdown.camera}+环境${budget.breakdown.environment}，时长×${budget.breakdown.durationMultiplier}，修正+${budget.breakdown.modifiers}`;
+    items.push({
+      key: "motionBudget",
+      level: budget.overloaded ? "warn" : "info",
+      passed: !budget.overloaded,
+      detail: budget.overloaded
+        ? `运动预算 ${budget.score} 超出建议上限 ${budget.ceiling}（${parts}）；${budget.advice.join("；")}`
+        : `运动预算 ${budget.score}/${budget.ceiling}（${parts}），动作与运镜负荷可控`,
+      rule: "运动预算与单镜负荷控制",
+    });
+    if (budget.nightBeautifyRisk) {
+      items.push({
+        key: "nightLighting",
+        level: "warn",
+        passed: false,
+        detail: budget.nightAdvice,
+        rule: "夜景外景防自动美化",
+      });
+    }
   }
 
   // 5. 合成前置：片段是否都存在且能在本地处理。

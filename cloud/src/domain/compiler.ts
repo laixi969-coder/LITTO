@@ -11,7 +11,7 @@ import type { ShotInput } from "./schema.ts";
 import { cameraDirectionIssues, creativeDirectionIssues } from "./creativeDirection.ts";
 import { adContext, adShotIssues, sequenceKindSchema } from "./adDirection.ts";
 import { checkPair, continuityPlanningIssues } from "./continuity.ts";
-import { characterPerformanceDirection, isStylizedPrompt, photographicVisualBrief, physicalInteractionPlan, shotSoundDirection, stylizedMedium, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
+import { characterPerformanceDirection, evaluateMotionBudget, isStylizedPrompt, photographicVisualBrief, physicalInteractionPlan, shotSoundDirection, stylizedMedium, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
 import { musicSource } from "./music.ts";
 import { cleanVisualDefaults, characterReferenceUse, effectiveLook, lookReferenceBindings } from "./visualDefaults.ts";
 import { compileTechniqueDirection, techniqueIssues, techniquePlan } from "@toonflow/tool-media-generation/filmTechniques";
@@ -373,7 +373,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         constraintPriority: "Explicit identity and invariants remain fixed. Current continuity overrides baseline mutable appearance; apply planned changes only at their specified beat.",
         frameContinuity: kind === "video" && extra.startFrameMediaId ? extra.startFrameAsReference
             ? "References guide appearance and composition; action starts from this shot's plan, not a frozen reference pose."
-            : "Continue the actual first frame without restarting the action. Keep offscreen subjects offscreen until a specified entrance; preserve scale and identity." : "",
+            : "Continue the actual first frame without restarting the action or re-describing appearance, wardrobe and set already fixed in the frame; specify only changes, motion and end state. Keep offscreen subjects offscreen until a specified entrance; preserve scale and identity." : "",
         repair: extra.repair?.note ?? "",
     };
     if (kind === "video") {
@@ -514,6 +514,28 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         if (planned.length) warnings.push(`${stage} 技法须在对应实际流程落实并于定稿完整看听检查：${planned.map(item => item.label).join("、")}；当前视觉生成不代表已完成。`);
     }
     const prompt = renderCompiledPrompt(sections);
+    if (kind === "video") {
+        // ACT: 运动预算与夜景防美化仅作提醒，不带「创作准备未完成：」前缀，避免误触发 requireCompiledInputs 硬阻断。
+        const actors = assets.filter(asset => asset.type === "Character" || asset.type === "Creature");
+        const sentRefs = inputs.filter(input => input.sent && input.role !== "START_FRAME").length;
+        const budget = evaluateMotionBudget({
+            shotSpec: {
+                shotSize: cam.shotSize,
+                cameraMove: cam.design?.cameraPath || cam.motion,
+                action: [shot.action, cam.design?.subjectPath].filter(Boolean).join(" "),
+                performance: [shot.performance?.gesture, shot.performance?.timing].filter(Boolean).join(" "),
+                blocking: [shot.blocking?.foreground, shot.blocking?.midground, shot.blocking?.background].filter(Boolean).join(" "),
+                lighting: [lt.worldSource, lt.key, lt.timeOfDay, world?.weather, world?.time].filter(Boolean).join(" "),
+            },
+            duration: shot.generationDuration ?? shot.duration,
+            referenceCount: sentRefs,
+            shotSize: cam.shotSize,
+            hasPerson: actors.length > 0,
+            actorCount: actors.length,
+        });
+        if (budget.overloaded) warnings.push(`运动预算提醒：当前评估 ${budget.score}/${budget.ceiling}（主体${budget.breakdown.subject}+运镜${budget.breakdown.camera}+环境${budget.breakdown.environment}，时长×${budget.breakdown.durationMultiplier}，修正+${budget.breakdown.modifiers}）；${budget.advice.join("；")}`);
+        if (budget.nightBeautifyRisk) warnings.push(`夜景防美化提醒：${budget.nightAdvice}`);
+    }
     for (const key of ["surface", "imaging", "world", "cinematic", ...(kind === "video" ? ["motion"] : [])]) {
         if (!shot.realism?.[key]?.trim()) warnings.push(`未填写真实感规格：${key}`);
     }
