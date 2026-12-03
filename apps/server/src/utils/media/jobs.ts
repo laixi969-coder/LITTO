@@ -16,7 +16,7 @@ import { applyMediaQuality } from "@/utils/media/quality";
 import { assertMultiShotCapability } from "@/utils/media/shotCapabilities";
 import { matchesAspect, mediaRatios } from "@toonflow/providers/aspect";
 import { coverageGate } from "@/utils/media/coverage";
-import { blockingLine } from "@/utils/media/blocking";
+import { blockingLine, shotBlockingLookup } from "@/utils/media/blocking";
 import { modelAccess } from "@/utils/modelAvailability";
 import { validateSpeechInputs } from "@/utils/media/lipSync";
 import { assertCurrentSpeechAudio } from "@/utils/media/voiceDecision";
@@ -157,8 +157,9 @@ export async function enqueueMedia(directory: string, kind: "image" | "video", r
   const projectId = workspaceProject(directory)!;
   // 负面词与种子走独立字段，不拼进提示词正文：拼接后模型只会当作要绘制的文字内容。
   const compiled = production?.compiled;
+  const { blockingScope, ...mediaRequest } = request;
   const merged = {
-    ...request,
+    ...mediaRequest,
     ...(production ? { prompt: compiled!.prompt } : {}),
     ...(compiled?.negativePrompt ? { negativePrompt: compiled!.negativePrompt } : {}),
   };
@@ -178,8 +179,8 @@ export async function enqueueMedia(directory: string, kind: "image" | "video", r
   }
   // 走位补位也放在入队前：作者没写空间关系时按镜头号取走位板，这样 compiled_prompt 与实发一致。
   // 正式镜头已在 compile 时冻结；独立素材在入队时冻结，执行时不再读取走位板。
-  if (!production && !merged.prompt.includes("BLOCKING:")) {
-    const blocking = await blockingLine(directory, merged.outputName);
+  if (!production && merged.purpose !== "asset" && !merged.prompt.includes("BLOCKING:")) {
+    const blocking = await blockingLine(directory, merged.outputName, { scope: blockingScope });
     if (blocking) merged.prompt = `${blocking}\n\n${merged.prompt}`;
   }
   assertPromptPolicy(merged as Parameters<typeof assertPromptPolicy>[0], kind, compiled?.inputs);
@@ -283,7 +284,7 @@ export async function executeMediaJob(input: GenRequest): Promise<GenResult> {
   );
 }
 
-export async function prepareShot(directory: string, kind: "image" | "video", shotId: string, request: MediaGenerationRequest, previewOnly = false) {
+export async function prepareShot(directory: string, kind: "image" | "video", shotId: string, { blockingScope: ignoredScope, ...request }: MediaGenerationRequest, previewOnly = false) {
   if (request.referenceViews?.length) throw Object.assign(new Error("正式镜头的机位参考须先绑定到镜头制作规格，不能仅在生成请求中附加"), { status: 400 });
   if (request.images?.length || request.videos?.length || request.audios?.length || request.firstFrame || request.lastFrame) {
     throw Object.assign(new Error("正式镜头的参考素材须先绑定到镜头或资产，首帧须采用为主关键帧；不能在生成请求中直接传入参考文件，否则不会进入编译结果"), { status: 400 });
@@ -374,16 +375,18 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
   if (model.promptControl === "imageAndCameraOnly") result.compiled.warnings.push("此模型仅执行首帧与数值相机轨迹：编译文本用于审阅与记录，不会送入逐请求文本控制。表演、声音与文字约束须通过生成后的实际观看验收。");
   if (kind === "video" && request.duration !== result.duration) throw Object.assign(new Error("生成时长须与镜头的生成时长规格一致，请先保存"), { status: 400 });
   const sections = result.compiled.sections;
-  const hiddenIds: string[] = kind === "image" ? scope.get("shots", shotId)?.initiallyHiddenAssetIds ?? [] : [];
+  const shot = scope.get("shots", shotId)!;
+  const hiddenIds: string[] = kind === "image" ? shot.initiallyHiddenAssetIds ?? [] : [];
   const hiddenNames = hiddenIds.map(id => scope.get("assets", id)?.name).filter(Boolean);
   const hasStaging = !!(sections.blocking || sections.staging || kind === "image" && sections.shotDesign || hiddenNames.length);
-  const layout = (await blockingLine(directory, [shotId, request.outputName ?? ""], hasStaging, hiddenNames)).replace(/^BLOCKING:\s*/, "");
+  const layout = (await blockingLine(directory, [shotId, request.outputName ?? ""], {
+    ...shotBlockingLookup(shot, () => scope.list("shots", { projectId: shot.projectId })), landmarksOnly: hasStaging, excludedNames: hiddenNames,
+  })).replace(/^BLOCKING:\s*/, "");
   if (layout && !result.compiled.prompt.includes(layout)) {
     const key = hasStaging ? "spatialLandmarks" : "blocking";
     sections[key] = layout;
     result.compiled.prompt += `\n${key.toUpperCase()}: ${layout}`;
   }
-  const shot = scope.get("shots", shotId)!;
   if (kind === "video" && !shot.assetIds?.length && shot.visibleAssetIds == null) {
     // 没有出镜清单的旧镜头只按原始动作识别人物，避免编译模板把产品空镜误判为人物。
     result.compiled.prompt = withHumanPerformance(result.compiled.prompt, shot.action ?? "");

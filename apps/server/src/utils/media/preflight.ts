@@ -5,7 +5,8 @@ import { getStatus } from "@/utils/ffmpeg";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
 import { coverageCheck, readCoverage } from "@/utils/media/coverage";
 import { dailySpend } from "@/utils/media/spend";
-import { readBlocking } from "@/utils/media/blocking";
+import { readBlockingBoards } from "@/utils/media/blocking";
+import type { BlockingScope } from "@toonflow/tools-scaffold/runtime";
 import { inspectVideoPrompt } from "@/utils/media/videoPrompt";
 import { evaluateMotionBudget } from "@toonflow/tool-media-generation/runtime";
 
@@ -37,7 +38,7 @@ async function readJson<T>(path: string): Promise<T | null> {
  * 技能文档写得再好，不落到「不满足就拦」这一步就只是摆设；
  * 这里只查能用文件与配置验证的事实，不猜创作意图。
  */
-export async function preflight(cwd: string, options: { shotSpec?: Record<string, string | undefined>; clips?: string[]; prompt?: string; duration?: number } = {}) {
+export async function preflight(cwd: string, options: { blockingScope?: BlockingScope; shotSpec?: Record<string, string | undefined>; clips?: string[]; prompt?: string; duration?: number } = {}) {
   const items: CheckItem[] = [];
   if (options.prompt) {
     const review = inspectVideoPrompt(options.prompt, options.duration);
@@ -101,19 +102,22 @@ export async function preflight(cwd: string, options: { shotSpec?: Record<string
   items.push(coverageCheck((await readCoverage(cwd))?.shots));
 
   // 3.55 走位：空间没定，关键帧再准也接不上；机位跨在轴线两侧剪起来就是跳轴。
-  const blocking = await readBlocking(cwd).catch(() => null);
-  const cameras = Array.isArray(blocking?.cameras) ? blocking!.cameras! : [];
-  const crossing = Boolean(blocking?.axis?.crossing);
-  const sides = [...new Set(cameras.map(camera => camera.side).filter(side => side !== 0))];
+  const boards = await readBlockingBoards(cwd, options.blockingScope);
+  const selected = !options.blockingScope && boards.length > 1 && (options.shotSpec || options.prompt) ? [] : boards;
+  const cameraCount = selected.reduce((sum, board) => sum + (board.cameras?.length ?? 0), 0);
+  const crossing = selected.filter(board => board.axis?.crossing);
+  let blockingDetail = "本场尚无走位板。复杂调度可补本场机位，简单镜头沿用已有分镜。";
+  if (!selected.length && boards.length) blockingDetail = "本次只预检一个镜头，传 blockingScope 选定所属场次。";
+  if (cameraCount) blockingDetail = `已按场分别核对 ${selected.length} 张走位板、${cameraCount} 个机位，未发现机位跨轴`;
+  if (crossing.length) blockingDetail = crossing.map(board => {
+    const sides = board.cameras?.map(camera => `${camera.id} ${camera.side > 0 ? "A侧" : camera.side < 0 ? "B侧" : "轴上"}`).join("、");
+    return `${board.scene?.name ?? "场次"}（${board.blockingScope?.sceneId ?? "旧走位板"}）机位跨轴：${sides}`;
+  }).join("；");
   items.push({
     key: "blocking",
-    level: crossing ? "block" : cameras.length ? "info" : "warn",
-    passed: cameras.length > 0 && !crossing,
-    detail: !cameras.length
-      ? "没有 assets/blocking.json，还没做走位板；提示词里的左右只能靠手写，跨镜容易反"
-      : crossing
-        ? `机位分在轴线两侧（${cameras.map(camera => `${camera.id}:${camera.side > 0 ? "东" : "西"}`).join("、")}），剪起来观众会以为两人换了位置`
-        : `${cameras.length} 个机位都在轴线同一侧，${sides.length} 侧，正反打可以对切`,
+    level: crossing.length ? "block" : "info",
+    passed: cameraCount > 0 && !crossing.length,
+    detail: blockingDetail,
     rule: "场次走位板与 180° 轴线",
   });
 

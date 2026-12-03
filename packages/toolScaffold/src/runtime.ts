@@ -144,6 +144,14 @@ export interface MediaReference {
   mimeType: string;
 }
 
+/** 剧本场号可能在不同集或修订中重复。 */
+export const blockingScopeSchema = z.strictObject({
+  sceneId: z.string().trim().min(1).max(128),
+  sequenceId: z.string().trim().min(1).max(128).optional(),
+  revisionId: z.string().trim().min(1).max(128).optional(),
+});
+export type BlockingScope = z.infer<typeof blockingScopeSchema>;
+
 /** 镜头规格：把散文描述落成可执行字段，避免模型每次自己猜景别、运镜与光位。 */
 export interface MediaShotSpec {
   shotSize?: string;
@@ -173,6 +181,7 @@ export interface MediaGenerationRequest {
   voiceLineId?: string;
   audioParameters?: Record<string, string | number | boolean>;
   purpose?: "asset" | "standalone" | "storyboard";
+  blockingScope?: BlockingScope;
   shotSpec?: MediaShotSpec;
   cameraTrajectory?: CameraTrajectory;
   imageAndCameraOnly?: boolean;

@@ -2,7 +2,7 @@
 name: workflow
 description: 在 MILI MILI 当前画布中把创意、小说或定稿剧本制作成可查看的文本、图片资产和视频片段，支持复用素材、续作与局部修改。用于实际制作或继续已有项目；明确只要对话文字时不操作画布，讨论或编辑技能本身时不启动制作。
 metadata:
-  version: "2.18.2"
+  version: "2.18.3"
   displayName: 视频制作工作流
   author: Toonflow
   github: https://github.com/HBAI-Ltd/Toonflow-app
@@ -140,7 +140,7 @@ metadata:
 | 对白、倾听、无声反应、情绪变化、群像，或修复僵硬表演 | 规划或修复前读取[表演指导](../cinema/references/performanceDirection.md)，涉及微表情情绪戏、防面瘫假笑、防碎块肢体边界、防念稿腔配音或真人口播干货对照短视频时结合[人物情绪与声线导演](../emotionDirector/SKILL.md)；复用现有字段和单一时间线，不叠加上游技能全文 |
 | 需要转场、J/L cut、多轨、字幕、精调切点 | 生成链路只负责素材与顺序，**精剪不进生成**。调 `POST /api/ai/media/timeline` 导出 OpenTimelineIO 与 CMX3600 EDL（`composeFilm` 合成后也会自动导一份到 `assets/timeline/`），交给 filmcraft / 达芬奇 / Premiere 剪。EDL 带 `* SOURCE FILE:` 绝对路径，导入时能自动链接素材 |
 | 批量生成（一次超过 5 镜或合计超过 60 秒） | **先调 `POST /api/ai/media/estimate` 报价**：给 providerId/modelId/duration/resolution，返回这一批的条数、秒数、参考积分，以及最近 24 小时已消耗多少。把报价和「已经烧了多少」一起报给用户，得到明确同意再提交。额度是真实货币，不是沙盒 |
-| 一镜里的人物在左在右、过谁的肩、机位放哪、有没有跳轴 | 先读取[电影导演调度](../filmDirecting/SKILL.md) 决定 I/A/L 形态、轴线和工作区，再做**走位板**：调 `POST /api/ai/media/blocking`，给房间尺寸、人物坐标与朝向、每个机位的坐标与视线，返回一张俯视图 SVG、每镜的空间描述（主体居中 + 前景压在哪侧）、以及**跳轴判定**。结构存 `assets/blocking.json`，写提示词时直接取 `blocking` 字段，不要自己编左右 |
+| 多人反打、遮挡或跨场切回时，核对人物、机位和地标 | 剧本与视觉方案确定后，先按[导演调度](../filmDirecting/SKILL.md)定轴线。用 `productionSpec(blocking,{shotId})` 读本场，再传含尺寸、人物坐标、机位和地标的完整 `scene` 保存。每个 `camera.id` 用对应的真实镜头 ID。正式镜头按所属序列、剧本修订与场号取板。HTTP 入口 `POST /api/ai/media/blocking` 与预检共用 `blockingScope`。已有分镜足以表达的简单镜头直接拍。 |
 | 有对白的场景要拆镜、要多轮对白、要判断谁说话给谁镜头 | 拆镜前读取[对白覆盖与正反打](../cinema/references/coverage.md) 和[电影导演调度](../filmDirecting/SKILL.md)。先调 `POST /api/ai/media/coverage` 把分镜台词归属算一遍：它返回每镜的轮次、台词容量与拆镜建议，并写入 `assets/coverage.json`。覆盖表中未交代声源或画内发声缺覆盖的 block 会拦截；有依据的画外声和多轮同框可保留。轮次、字数只提示容量风险，不按轮次硬切、不删句或加速；生成配音后使用真实时长与口型检查。机位与走位按调度技能写入 camera.design，不按说话轮次左右翻转 |
 | 对白场面调度、力量对比、正反打形态、先期平面图 | 读取[电影导演调度](../filmDirecting/SKILL.md)，按场面打开肯沃斯或卡茨卡片；导演思维、不拆墙和平面图编号写入 camera.design 与 blocking，不把原书插图或导演姓名写进提示词 |
 | 武打、搏击、追逐、兵器、仙侠法术或复杂身体交互 | 规划或修复前读取[动作编排](../cinema/references/actionChoreography.md)，落实空间、受力、反应与状态衔接；攻防节拍、多人换位、法术及连续长镜头再读[武打导演专项](../cinema/references/manjuActionDirection.md)；同时有表演诉求时结合表演指导 |

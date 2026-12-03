@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cameraTrajectorySchema, videoStoryboardSchema, visualModifiersSchema, referenceViewsSchema } from "@toonflow/tools-scaffold/runtime";
+import { blockingScopeSchema, cameraTrajectorySchema, videoStoryboardSchema, visualModifiersSchema, referenceViewsSchema } from "@toonflow/tools-scaffold/runtime";
 import { techniquePlan } from "./filmTechniques";
 
 export type { MediaModel, MediaReference, MediaGenerationRequest, GeneratedMedia, MediaContext } from "@toonflow/tools-scaffold/runtime";
@@ -85,6 +85,7 @@ const shotSpecSchema = z.strictObject({
 }).optional();
 
 const sharedFields = {
+  blockingScope: blockingScopeSchema.optional().describe("独立镜头用已保存走位板的场次。正式镜头由 shotId 确定场次。"),
   visualModifiers: visualModifiersSchema.optional(),
   referenceViews: referenceViewsSchema.optional(),
   shotSpec: shotSpecSchema.describe("镜头规格。填了就不再靠散文猜景别与运镜；留空则只用 prompt"),
@@ -173,8 +174,8 @@ export function qualityReviewPlan(shot: Record<string, any>, type: "keyframe" | 
   // ACT: 检查点从同一执行规格生成，不推断动作是否合格；每项仍须真实播放观察，未观察不填通过。
   const checkpoints: { id: string; start: number; end: number; criterion: string }[] = type === "take" ? [
     ...(shot.continuity && Number.isFinite(duration) && duration > 0 ? [
-      { id: "continuityStart", start: 0, end: Math.min(1, duration), criterion: `跨镜入口 ${shot.continuity.mode}：${shot.continuity.visual}；动机：${shot.continuity.reason}。${shot.continuityFromShotId ? `对照来源镜头 ${shot.continuityFromShotId} 的实际采用画面，` : "按本镜已定时空与事件，"}检查动作阶段、视线、位置、持物与反应触发；不能用计划或单张参考冒充实际承接。` },
-      { id: "continuityEnd", start: Math.max(0, duration - 1), end: duration, criterion: `记录实际动作落点与尚未完成的行动，核对 ${cameraDesign?.end ?? shot.action}；不用多余停顿或人物复位结束每段，声音连接留待时间线连播核对：${shot.continuity.audio}` },
+      { id: "continuityStart", start: 0, end: Math.min(1, duration), criterion: `跨镜入口 ${shot.continuity.mode}：${shot.continuity.visual}；动机：${shot.continuity.reason}。${shot.continuityFromShotId ? `对照来源镜头 ${shot.continuityFromShotId} 的已采用素材在实际剪出点的画面，` : "按本镜已定时空与事件，"}检查可见的动作阶段、视线对象、持物手与反应触发，反打按本场固定地标核对新机位左右；不能用计划或单张参考冒充实际承接。` },
+      { id: "continuityEnd", start: Math.max(0, duration - 1), end: duration, criterion: `记录剪出处可见的动作落点、持物归属和尚未完成的行动，核对 ${cameraDesign?.end ?? shot.action}；不用多余停顿或人物复位结束每段，声音连接留待时间线连播核对：${shot.continuity.audio}` },
     ] : []),
     ...(cameraDesign && Number.isFinite(duration) && duration > 0 ? [
       { id: "cameraStart", start: 0, end: Math.min(0.5, duration), criterion: `起幅：${cameraDesign.start}。核对实际观看方向、景别与画内主体，不能只凭参考图判定。` },

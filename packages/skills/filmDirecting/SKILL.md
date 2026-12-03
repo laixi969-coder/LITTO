@@ -2,7 +2,7 @@
 name: filmDirecting
 description: 把对白场面、人物调度、轴线覆盖、分镜平面图和导演意图写成可执行的 ShotSpec.camera.design。用于电影、短剧、剧情短片中的对话戏、走位、正反打、过肩、力量对比、一镜调度与先期视觉化；不替代 cinema 的覆盖表、表演指导或 masterShots 抽象运镜卡，不直接生成媒体。
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   displayName: 电影导演调度
   author: MILI MILI
   status: simulated
@@ -27,7 +27,7 @@ metadata:
 
 1. **导演思维**：这场要让观众相信什么。写成一句潜文本，再决定表演和摄影是否指向同一件事。详见 [丹西格](references/dancyger.md)。
 2. **空间与墙**：门、墙、通道、光源在世界里的位置。摄影机不退到观众已知墙壁之外。详见 [诺兰](references/nolan.md)。
-3. **平面图**：先写俯视文字——人物坐标、朝向、视线、机位编号。有 `POST /api/ai/media/blocking` 时用走位板核对跳轴。详见 [贝格莱特](references/begleiter.md)。
+3. **平面图**：多人反打或遮挡先写人物坐标、朝向、视线和机位。用 `productionSpec(blocking,{shotId})` 读取本场，加 `scene` 保存整张板，加 `save:false` 先验算。反打重算投影，固定物件沿用场内位置。详见[贝格莱特](references/begleiter.md)。
 4. **形态与轴线**：双人先定 I 形态；三人以上才用 A / L。轴线在两人视线之间，三人以上轴线会移动。详见 [卡茨](references/katz.md)。
 5. **编舞**：`subjectPath` 与 `cameraPath` 分开写。不为移动而移动；选错焦段，表演再好也白费。详见 [肯沃斯](references/kenworthy.md)。
 6. **落盘**：按 [字段映射](references/shotspecMapping.md) 写入 `camera.design`、`blocking`、`performance`、`narrativeFunction`。固定机位同样有效。

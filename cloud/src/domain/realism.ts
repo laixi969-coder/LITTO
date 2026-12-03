@@ -100,6 +100,20 @@ export function shotFingerprint(s: Scope, shotId: string, type: "keyframe" | "ta
   return createHash("sha256").update(JSON.stringify(data)).digest("hex");
 }
 
+export function handoffEvidence(s: Scope, source: Record<string, any>) {
+  const take = source.approvedTakeId ? s.get("takes", source.approvedTakeId) : null;
+  const adopted = take?.status === "approved" && take.shotId === source.id && take.projectId === source.projectId ? take : null;
+  const origin = { sourceShotId: source.id, takeId: adopted?.id ?? null, mediaId: adopted?.mediaId ?? null };
+  if (!adopted?.meta?.observedStateDelta) return { ...origin, observedStateDelta: null,
+    issue: "明确接续的前镜尚无已采用视频与实际末态；先完成前镜实际审阅，再编译本镜，不用计划末态并行猜测接戏" };
+  try { requireReviewed(s, "take", adopted); }
+  catch (error) {
+    if (!(error instanceof HttpError)) throw error;
+    return { ...origin, observedStateDelta: null, issue: `接戏来源检查无效，先复核前镜；${error.message}` };
+  }
+  return { ...origin, observedStateDelta: adopted.meta.observedStateDelta, issue: null };
+}
+
 export function requireReviewed(s: Scope, type: "keyframe" | "take", item: Record<string, any>) {
   const aspectIssue = mediaAspectIssue(s, item);
   if (aspectIssue) throw conflict(aspectIssue, "aspect_mismatch");

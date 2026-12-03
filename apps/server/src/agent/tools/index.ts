@@ -20,6 +20,7 @@ import { createSkillContext } from "@/agent/skills";
 import { cloud } from "@/lib/cloud";
 import { currentTenant } from "@/utils/tenant";
 import { workspaceProject, prepareShot } from "@/utils/media/jobs";
+import { blockingRequestSchema, buildBlocking, readBlocking, shotBlockingLookup } from "@/utils/media/blocking";
 import { readProjectAsset } from "@/utils/media/projectCast";
 import { imageGenerationSchema, videoGenerationSchema } from "@toonflow/tool-media-generation/runtime";
 import { readStoryContext, readStoryProject, applyStoryAction, checkSources, requestStoryApproval, requestStoryDecision } from "@/utils/story";
@@ -139,6 +140,15 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
         const api = cloud(), tenant = currentTenant();
         if (!api || !tenant || tenant.role === "VIEWER") throw new Error("制片工具需要已登录且有编辑权限的工作区");
         const scope = api.scoped(tenant.workspaceId), projectId = workspaceProject(cwd)!;
+        if (operation === "blocking") {
+          const { shotId, scene, save } = blockingRequestSchema.pick({ scene: true, save: true }).partial().extend({ shotId: z.string().min(1).max(128) }).strict().parse(data);
+          const shot = scope.get("shots", shotId);
+          if (!shot || shot.projectId !== projectId) throw new Error("走位镜头不属于当前项目");
+          const lookup = shotBlockingLookup(shot, () => scope.list("shots", { projectId }));
+          if (!scene) return readBlocking(cwd, lookup, [shotId]);
+          if (!lookup.scope) throw new Error("请先为镜头指定剧本来源场次或制作场次，再保存分场走位");
+          return buildBlocking(cwd, { scene, blockingScope: lookup.scope, save });
+        }
         const publishRender = async (renderId: string) => {
           const render = scope.get("renders", renderId);
           if (!render || render.projectId !== projectId || render.status !== "SUCCEEDED" || !render.mediaId) throw new Error("当前项目中没有可用的渲染成片");

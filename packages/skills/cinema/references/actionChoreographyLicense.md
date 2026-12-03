@@ -22,6 +22,8 @@
 
 2026-10-11 再核验主分支仍为上述提交。增补查阅 SKILL.md、asset-first-pipeline.md、segment-splicing.md、model-adapters.md、dialogue-speed-check.md、★ prompt-feeding-checklist.md、quality-gate-review.md，将资产实际投喂、具体接续状态、投喂精简和未验证示范标记补入本地专项。Q4 自然语言编译适配为 MILI MILI 自有实现，上游没有 Q4 专用分支；未移植其脚本、效果保证、确认门禁或模型专用语法。
 
+2026-12-02 对照 V8.2.0-SLIM 的场次走位、分段承接与预演分工，将空间关系映射到 MILI MILI 的分场走位板，用已采用素材和实测末态核对镜头交接。正式成像沿用项目自己的视觉方案。[上游固定版本](https://github.com/lixiaoxiao9888-create/manju-laoli-skill/tree/5b7befe9d5ecde9ee4e624adf4456d4fe89aca2f)
+
 MIT License
 
 Copyright (c) 2026 Short-Drama Director Suite contributors

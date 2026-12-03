@@ -1,40 +1,72 @@
-import { mkdir, readFile, writeAtomic } from "@toonflow/file";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, unlink, withFileAccess, writeAtomic } from "@toonflow/file";
+import { blockingScopeSchema, type BlockingScope } from "@toonflow/tools-scaffold/runtime";
 import { dirname, join } from "node:path";
-import { resolveWorkspacePath } from "@/utils/workspace/files";
+import { z } from "zod";
+import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 
-/** 人：坐标以房间左上角为原点，单位米；facing 是朝向角度（0=右，90=下，顺时针）。 */
-export interface BlockingPerson {
-  name: string;
-  x: number;
-  y: number;
-  /** 朝谁看；与 facing 二选一，给了 faceTo 就按对方位置算朝向 */
-  faceTo?: string;
-  facing?: number;
-  note?: string;
+/** 米制俯视坐标以左上角为原点，人物朝向从右方顺时针量角。 */
+const personSchema = z.strictObject({
+  name: z.string().trim().min(1).max(40),
+  x: z.number().min(0).max(1000),
+  y: z.number().min(0).max(1000),
+  faceTo: z.string().trim().max(40).optional(),
+  facing: z.number().min(-360).max(360).optional(),
+  note: z.string().max(200).optional(),
+});
+
+const cameraSchema = z.strictObject({
+  id: z.string().trim().min(1).max(128),
+  x: z.number().min(-10).max(1000),
+  y: z.number().min(-10).max(1000),
+  target: z.union([z.string().trim().min(1).max(40), z.tuple([z.number(), z.number()])]),
+  shotSize: z.string().trim().max(20).optional(),
+  foreground: z.string().trim().max(40).optional(),
+  note: z.string().max(200).optional(),
+});
+
+export const blockingRequestSchema = z.object({
+  blockingScope: blockingScopeSchema.optional(),
+  scene: z.strictObject({
+    name: z.string().trim().min(1).max(60),
+    width: z.number().positive().max(200),
+    depth: z.number().positive().max(200),
+    people: z.array(personSchema).min(2).max(40),
+    cameras: z.array(cameraSchema).min(1).max(40),
+    axis: z.tuple([z.string().trim().min(1).max(40), z.string().trim().min(1).max(40)]).optional(),
+    props: z.array(z.strictObject({
+      label: z.string().trim().max(40),
+      x: z.number(), y: z.number(),
+      w: z.number().positive().max(100), h: z.number().positive().max(100),
+      round: z.boolean().optional(),
+    })).max(60).optional(),
+  }),
+  outputDirectory: z.string().trim().max(200).optional(),
+  save: z.boolean().optional(),
+});
+
+export type BlockingScene = z.infer<typeof blockingRequestSchema>["scene"];
+type BlockingCamera = BlockingScene["cameras"][number];
+
+type ShotScene = { id?: string; sequenceId?: string; sceneId?: string | null; source?: { sceneId?: string; revisionId?: string } };
+interface BlockingLookup {
+  scope?: BlockingScope;
+  legacyShotId?: string;
+  onlyProjectScene?: () => boolean;
 }
 
-/** 机位：站在哪、看谁、什么景别、前景挡着谁。 */
-export interface BlockingCamera {
-  id: string;
-  x: number;
-  y: number;
-  /** 看向的人名或坐标 */
-  target: string | [number, number];
-  shotSize?: string;
-  /** 前景是谁的肩/背，写人名 */
-  foreground?: string;
-  note?: string;
+function blockingScopeForShot(shot: ShotScene) {
+  const sceneId = shot.sceneId ?? shot.source?.sceneId;
+  if (sceneId) return { sceneId, sequenceId: shot.sequenceId, revisionId: shot.source?.revisionId };
 }
 
-export interface BlockingScene {
-  name: string;
-  width: number;
-  depth: number;
-  people: BlockingPerson[];
-  cameras: BlockingCamera[];
-  /** 对轴线的两个人，默认取前两个人的连线 */
-  axis?: [string, string];
-  props?: { label: string; x: number; y: number; w: number; h: number; round?: boolean }[];
+export function shotBlockingLookup(shot: ShotScene, projectShots: () => ShotScene[]): BlockingLookup {
+  const scope = blockingScopeForShot(shot);
+  const onlyProjectScene = () => {
+    const key = boardKey({ blockingScope: scope });
+    return !!scope && projectShots().every(item => boardKey({ blockingScope: blockingScopeForShot(item) }) === key);
+  };
+  return { scope, legacyShotId: shot.id, onlyProjectScene };
 }
 
 export interface AxisCheck {
@@ -74,7 +106,7 @@ export function checkAxis(scene: BlockingScene): AxisCheck {
 }
 
 /** 从同一张走位板推导每个机位的人物与场内参照。 */
-function describeCamera(scene: BlockingScene, camera: BlockingCamera) {
+function describeCamera(scene: BlockingScene, camera: BlockingCamera, spatialOnly = false) {
   const target = pointOf(scene, camera.target);
   const targetName = typeof camera.target === "string" ? camera.target : "";
   const angle = Math.atan2(target[1] - camera.y, target[0] - camera.x);
@@ -93,7 +125,7 @@ function describeCamera(scene: BlockingScene, camera: BlockingCamera) {
     .filter(person => person.depth > tolerance)
     .sort((left, right) => left.lateral - right.lateral);
   const parts = [`机位 ${camera.id}`];
-  if (camera.shotSize) parts.push(`景别${camera.shotSize}`);
+  if (!spatialOnly && camera.shotSize) parts.push(`景别${camera.shotSize}`);
   if (targetName) parts.push(`${targetName}在画面中央`);
   const foreground = others.find(item => item.name === camera.foreground);
   if (foreground) parts.push(`前景是${foreground.name}的肩，虚焦压在画面${screenSide(foreground.lateral)}`);
@@ -112,7 +144,7 @@ function describeCamera(scene: BlockingScene, camera: BlockingCamera) {
     landmarks = `场内参照由近及远为${positions.join("、")}，实际入画取决于取景与遮挡`;
     parts.push(landmarks);
   }
-  if (camera.note) parts.push(camera.note);
+  if (!spatialOnly && camera.note) parts.push(camera.note);
   return { blocking: parts.join("；") + "。", landmarks };
 }
 
@@ -186,7 +218,7 @@ function svgOf(scene: BlockingScene, axis: AxisCheck) {
  * 场次走位板：一张俯视图 + 每镜的空间描述 + 跳轴判定。
  * 生成前先把人和机位摆定，关键帧才有依据；只靠提示词写「过肩」，模型每次给的左右都可能反。
  */
-export async function buildBlocking(cwd: string, request: { scene: BlockingScene; outputDirectory?: string; save?: boolean }) {
+export async function buildBlocking(cwd: string, request: z.infer<typeof blockingRequestSchema>) {
   const scene = request.scene;
   const invalid = (message: string) => { throw Object.assign(new Error(message), { status: 400 }); };
   if (new Set(scene.people.map(person => person.name)).size !== scene.people.length) invalid("人物名称不能重复");
@@ -202,29 +234,50 @@ export async function buildBlocking(cwd: string, request: { scene: BlockingScene
     if (target[0] === camera.x && target[1] === camera.y) invalid("机位与目标重合，无法确定朝向");
   }
   const axis = checkAxis(scene);
-  const cameras = request.scene.cameras.map(camera => ({
+  const cameras = scene.cameras.map(camera => ({
     id: camera.id,
-    ...describeCamera(request.scene, camera),
+    ...describeCamera(scene, camera, !!request.blockingScope),
     side: axis.sides.find(item => item.id === camera.id)?.side ?? 0,
   }));
   const outputDirectory = request.outputDirectory ?? "assets/blocking";
   let svg: string | null = null;
   let json: string | null = null;
   if (request.save !== false) {
-    const target = await resolveWorkspacePath(cwd, join(outputDirectory, `${request.scene.name}.svg`), true);
-    await mkdir(dirname(target.path), { recursive: true });
-    await writeAtomic(target.path, svgOf(request.scene, axis));
-    svg = join(outputDirectory, `${request.scene.name}.svg`);
-    // 同时存一份结构化结果：后续生成可以直接取 blocking 文本，不必重新算一遍。
-    const record = await resolveWorkspacePath(cwd, "assets/blocking.json", true);
-    await mkdir(dirname(record.path), { recursive: true });
-    await writeAtomic(record.path, JSON.stringify({
-      scene: request.scene, axis, cameras, generated: new Date().toISOString(),
-    }, null, 1));
+    const key = boardKey({ scene, blockingScope: request.blockingScope });
+    const filename = request.blockingScope ? createHash("sha256").update(key).digest("hex") : scene.name;
+    svg = join(outputDirectory, `${filename}.svg`);
+    const board = { scene, blockingScope: request.blockingScope, axis, cameras, svg, generated: new Date().toISOString() };
     json = "assets/blocking.json";
+    const target = await resolveWorkspacePath(cwd, svg, true);
+    const record = await resolveWorkspacePath(cwd, json, true);
+    // 读改写排在同一业务队列，原子文件操作仍使用各自的路径锁。
+    await withFileAccess([`${record.path}.lock`], "write", async () => {
+      const release = lockWorkspaceFiles([target.path, record.path]);
+      try {
+        const others = (await readBoards(record.path)).filter(item => boardKey(item) !== key);
+        // 顶层保留旧单场结构，旧调用方仍可读取刚保存的场次。
+        const snapshot = others.length ? { ...board, otherScenes: others } : board;
+        await mkdir(dirname(target.path), { recursive: true });
+        await mkdir(dirname(record.path), { recursive: true });
+        const priorSvg = await readFile(target.path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        });
+        await writeWorkspaceFile(target.path, svgOf(scene, axis));
+        try { await writeWorkspaceFile(record.path, JSON.stringify(snapshot, null, 1)); }
+        catch (error) {
+          try {
+            if (priorSvg === null) await unlink(target.path);
+            else await writeAtomic(target.path, priorSvg);
+          } catch (rollback) { throw new AggregateError([error, rollback], "走位板保存失败，俯视图回滚失败", { cause: error }); }
+          throw error;
+        }
+      } finally { release(); }
+    });
   }
   return {
-    scene: request.scene.name,
+    scene: scene.name,
+    blockingScope: request.blockingScope,
     svg,
     json,
     axis,
@@ -236,44 +289,79 @@ export async function buildBlocking(cwd: string, request: { scene: BlockingScene
 }
 
 export interface BlockingRecord {
+  blockingScope?: BlockingScope;
+  svg?: string;
   scene?: BlockingScene;
   axis?: AxisCheck;
   cameras?: { id: string; blocking: string; landmarks?: string; side: number }[];
   generated?: string;
 }
 
-/** 读已落盘的走位板；不存在返回 null，不抛错。 */
-export async function readBlocking(cwd: string): Promise<BlockingRecord | null> {
-  const resolved = await resolveWorkspacePath(cwd, "assets/blocking.json", true).catch(() => null);
-  if (!resolved) return null;
-  const content = await readFile(resolved.path, "utf8").catch((error: NodeJS.ErrnoException) => {
+function boardKey(board: Pick<BlockingRecord, "blockingScope" | "scene">) {
+  const scope = board.blockingScope;
+  return JSON.stringify(scope ? [scope.sequenceId, scope.revisionId, scope.sceneId] : [board.scene?.name]);
+}
+
+async function readBoards(path: string): Promise<BlockingRecord[]> {
+  const content = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
     throw error;
   });
-  if (!content) return null;
-  try {
-    const parsed = JSON.parse(content) as BlockingRecord;
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
+  if (content === null) return [];
+  const { otherScenes = [], ...latest } = JSON.parse(content);
+  if (!Array.isArray(otherScenes) || ![latest, ...otherScenes].every(board => Array.isArray(board?.cameras))) throw new Error("走位板记录无效，请检查 assets/blocking.json");
+  return [latest, ...otherScenes];
+}
+
+function cameraForId(board: BlockingRecord, id: string) {
+  return board.cameras?.filter(camera => camera && typeof camera.id === "string" && camera.id && (id === camera.id
+    || id.startsWith(camera.id) && /^[_.-]/.test(id.slice(camera.id.length))))
+    .sort((left, right) => right.id.length - left.id.length)[0];
+}
+
+export async function readBlockingBoards(cwd: string, scope?: BlockingScope) {
+  const { path } = await resolveWorkspacePath(cwd, "assets/blocking.json", true);
+  const boards = await readBoards(path);
+  return scope ? boards.filter(board => boardKey(board) === boardKey({ blockingScope: scope })) : boards;
+}
+
+export async function readBlocking(cwd: string, lookup: BlockingLookup = {}, ids: string[] = []): Promise<BlockingRecord | null> {
+  let boards = await readBlockingBoards(cwd);
+  const { scope, legacyShotId } = lookup;
+  if (scope) {
+    const scoped = boards.find(board => boardKey(board) === boardKey({ blockingScope: scope }));
+    if (scoped) return scoped;
+    // 老项目只有一个场次和一张无标识的板时，仍支持 C01 等原机位名。只在这种情况下扫描项目镜头。
+    if (boards.length === 1 && !boards[0]!.blockingScope && lookup.onlyProjectScene?.()) return boards[0]!;
+    const legacy = legacyShotId ? boards.filter(board => !board.blockingScope && board.cameras?.some(camera => camera?.id === legacyShotId)) : [];
+    return legacy.length === 1 ? legacy[0]! : null;
   }
+  if (legacyShotId) boards = boards.filter(board => !board.blockingScope || board.cameras?.some(camera => camera?.id === legacyShotId));
+  if (boards.length === 1) return boards[0]!;
+  for (const id of ids) {
+    const matches = boards.map(board => ({ board, length: cameraForId(board, id)?.id.length ?? 0 }));
+    const longest = matches.reduce((longest, match) => Math.max(longest, match.length), 0);
+    if (!longest) continue;
+    const best = matches.filter(match => match.length === longest);
+    return best.length === 1 ? best[0]!.board : null;
+  }
+  return null;
 }
 
 /**
  * 按镜头号取走位描述，注入提示词。
  * 已有镜头调度时只提取固定地标，补充本机位所见的方向和距离。
  */
-export async function blockingLine(cwd: string, shotId?: string | string[], landmarksOnly = false, excludedNames: string[] = []): Promise<string> {
+export async function blockingLine(cwd: string, shotId?: string | string[], options: BlockingLookup & { landmarksOnly?: boolean; excludedNames?: string[] } = {}): Promise<string> {
   const ids = Array.isArray(shotId) ? shotId.filter(Boolean) : shotId ? [shotId] : [];
   if (!ids.length) return "";
-  const record = await readBlocking(cwd);
-  const cameras = Array.isArray(record?.cameras) ? record.cameras.filter(item => item && typeof item.id === "string" && item.id && typeof item.blocking === "string") : [];
-  const camera = ids.map(id => cameras.find(item => item.id === id)).find(Boolean)
-    ?? cameras.filter(item => ids.some(id => id.startsWith(item.id) && /^[_.-]/.test(id.slice(item.id.length))))
-      .sort((left, right) => right.id.length - left.id.length)[0];
+  const record = await readBlocking(cwd, options, ids);
+  if (!record) return "";
+  const camera = ids.map(id => cameraForId(record, id)).find(Boolean);
   if (!camera?.blocking) return "";
-  if (landmarksOnly) {
-    const scene = record?.scene;
+  if (options.landmarksOnly) {
+    const { excludedNames = [] } = options;
+    const scene = record.scene;
     const source = scene?.cameras?.find(item => item.id === camera.id);
     const saved = excludedNames.length ? undefined : camera.landmarks;
     const props = scene?.props?.filter(prop => !excludedNames.some(name => prop.label.includes(name)));

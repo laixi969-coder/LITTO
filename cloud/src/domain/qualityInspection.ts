@@ -7,6 +7,8 @@ import { probeFile, runCmd } from "../media-tools.ts";
 import { notFound, sha256 } from "../util.ts";
 import { qualityReviewPlan } from "@toonflow/tool-media-generation/runtime";
 import { matchesAspect } from "@toonflow/providers/aspect";
+import { continuityPredecessor } from "./state.ts";
+import { handoffEvidence } from "./realism.ts";
 
 const pending = new Map<string, Promise<any>>();
 const slots = [Promise.resolve(), Promise.resolve()];
@@ -31,6 +33,12 @@ function basicQualityKey(mediaId: string, hash: string) {
   return sha256(JSON.stringify(["basicQuality3", mediaId, hash]));
 }
 
+function inspectionPlan(s: Scope, shot: Record<string, any>, type: "keyframe" | "take") {
+  const plan = qualityReviewPlan(shot, type);
+  const source = shot.continuityFromShotId && continuityPredecessor(s, shot);
+  return source ? { ...plan, handoff: handoffEvidence(s, source) } : plan;
+}
+
 /** ACT: 两路独立本地检测，不占供应商队列、不调用模型。结果落盘；进程退出后按同一素材恢复，不自动重试失败检测。 */
 export function inspectProductionQuality(s: Scope, projectId: string, type: "keyframe" | "take", id: string) {
   const table = type === "take" ? "takes" : "keyframes";
@@ -40,7 +48,7 @@ export function inspectProductionQuality(s: Scope, projectId: string, type: "key
   if (!item || !shot || !media || [item, shot, media].some(row => row.projectId !== projectId)) throw notFound("project output");
   const key = basicQualityKey(media.id, media.hash);
   const cached = item.meta?.basicQuality;
-  if (cached?.key === key) return Promise.resolve({ ...cached, reused: true, aspectIssue: mediaAspectIssue(s, item), plan: qualityReviewPlan(shot, type) });
+  if (cached?.key === key) return Promise.resolve({ ...cached, reused: true, aspectIssue: mediaAspectIssue(s, item), plan: inspectionPlan(s, shot, type) });
   const pendingKey = `${s.workspaceId}:${type}:${id}:${key}`;
   if (pending.has(pendingKey)) return pending.get(pendingKey)!;
   const slot = nextSlot++ % slots.length;
@@ -74,7 +82,7 @@ export function inspectProductionQuality(s: Scope, projectId: string, type: "key
     const current = s.get(table, id);
     if (!current || current.mediaId !== media.id) throw new Error("检查期间素材已变更，未写入旧结果");
     s.update(table, id, { meta: { ...current.meta, basicQuality: result } });
-    return { ...result, reused: false, aspectIssue: mediaAspectIssue(s, current), plan: qualityReviewPlan(s.get("shots", item.shotId)!, type) };
+    return { ...result, reused: false, aspectIssue: mediaAspectIssue(s, current), plan: inspectionPlan(s, s.get("shots", item.shotId)!, type) };
   });
   slots[slot] = task.then(() => {}, () => {});
   pending.set(pendingKey, task);

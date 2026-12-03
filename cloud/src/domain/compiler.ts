@@ -1,4 +1,4 @@
-import { bad, notFound, HttpError } from "../util.ts";
+import { bad, notFound } from "../util.ts";
 import { all, get, type Row, type Scope } from "../db.ts";
 import { validateVisibleAssets } from "./shots.ts";
 import { statesOf, validateStateDelta, continuityPredecessor, shotLighting } from "./state.ts";
@@ -16,7 +16,7 @@ import { musicSource } from "./music.ts";
 import { cleanVisualDefaults, characterReferenceUse, effectiveLook, lookReferenceBindings } from "./visualDefaults.ts";
 import { compileTechniqueDirection, techniqueIssues, techniquePlan } from "@toonflow/tool-media-generation/filmTechniques";
 import { speechPlanningIssues, shotDialogueMode } from "./speechPlanning.ts";
-import { requireReviewed } from "./realism.ts";
+import { handoffEvidence } from "./realism.ts";
 import { storyboardDescription } from "@toonflow/tools-scaffold/runtime";
 
 const FLUFF = /\b(8k|4k|ultra[- ]?realistic|hyper[- ]?realistic|photorealistic|cinematic|masterpiece|perfect|best quality|highly detailed)\b/gi;
@@ -173,16 +173,8 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     const previous = continuityPredecessor(s, shot);
     // ACT: 仅显式接戏形成生成依赖；意象蒙太奇和独立镜头仍可并行，计划末态不能冒充实际末态。
     if (shot.continuityFromShotId && previous && (kind === "video" || !shot.continuity || shot.continuity.mode === "continuous")) {
-        const take = previous.approvedTakeId ? s.get("takes", previous.approvedTakeId) : null;
-        if (!take || take.status !== "approved" || !take.meta?.observedStateDelta) {
-            warnings.push("创作准备未完成：明确接续的前镜尚无已采用视频与实际末态；先完成前镜实际审阅，再编译本镜，不用计划末态并行猜测接戏");
-        } else {
-            try { requireReviewed(s, "take", take); }
-            catch (error) {
-                if (!(error instanceof HttpError)) throw error;
-                warnings.push(`创作准备未完成：接戏来源检查无效，先复核前镜；${error.message}`);
-            }
-        }
+        const handoff = handoffEvidence(s, previous);
+        if (handoff.issue) warnings.push(`创作准备未完成：${handoff.issue}`);
     }
     const overrides = s.list("continuity_issues", { shotId, status: "overridden" });
     if (kind === "video" && shot.continuity?.mode === "continuous" && previous) {

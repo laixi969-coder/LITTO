@@ -740,7 +740,7 @@ export async function generateMedia(cwd: string, mediaType: "image" | "video" | 
       if (!model) invalid("所选媒体模型不存在或类型不匹配");
       request = await applyMediaQuality(cwd, mediaType, request, model);
       request = prepareVideoStoryboard(prepareVisualModifiers(request, model), model);
-      const blocking = request.prompt.includes("BLOCKING:") ? "" : await blockingLine(cwd, request.outputName);
+      const blocking = request.purpose === "asset" || request.prompt.includes("BLOCKING:") ? "" : await blockingLine(cwd, request.outputName, { scope: request.blockingScope });
       if (blocking) request = { ...request, prompt: `${blocking}\n\n${request.prompt}` };
     }
     return generateMediaDirect(cwd, mediaType, request, signal);
