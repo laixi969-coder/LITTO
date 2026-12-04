@@ -19,7 +19,7 @@ export async function body<T extends ZodTypeAny>(c: Context, schema: T): Promise
 export function ctx(c: Context, minRole: Role = "VIEWER") {
     requireRole(c, minRole);
     const a = authOf(c);
-    return { a, s: scoped(a.workspaceId), audit: (action: string, target?: string, detail?: unknown) => audit(a.user.id, action, target, detail, a.workspaceId) };
+    return { a, s: scoped(a.workspaceId, a.user.id), audit: (action: string, target?: string, detail?: unknown) => audit(a.user.id, action, target, detail, a.workspaceId) };
 }
 
 export function project(c: Context, id: string, minRole: Role = "VIEWER") {

@@ -19,6 +19,7 @@
       </div>
       <p v-if="replacing" class="pickerHint" role="status">选择接替「{{ replacing.roleName || replacing.actorName }}」的演员</p>
       <div class="pickerFilters">
+        <label>角色库<select v-model="libraryScope" :disabled="busy"><option value="public">公共角色库</option><option value="personal">我的角色库</option></select></label>
         <label>性别<select v-model="genderFilter" aria-label="性别" :disabled="busy"><option value="">全部性别</option><option v-for="item in castingGenders" :key="item">{{ item }}</option><option>未标注</option></select></label>
         <label>年龄段<select v-model="ageFilter" aria-label="年龄段" :disabled="busy"><option value="">全部年龄段</option><option v-for="item in castingAgeGroups" :key="item" :value="item">{{ item }}（{{ castingAgeRanges[item] }}）</option><option>未标注</option></select></label>
         <el-checkbox v-model="favoritesOnly" :disabled="busy">只看收藏</el-checkbox>
@@ -33,7 +34,7 @@
         <label>角色年龄段<select v-model="draftCasting.ageGroup" aria-label="角色年龄段" :disabled="busy"><option :value="undefined">未标注</option><option v-for="item in castingAgeGroups" :key="item" :value="item">{{ item }}（{{ castingAgeRanges[item] }}）</option></select></label>
         <div class="editorActions">
           <el-button :disabled="busy" @click="editor = null; error = ''">取消</el-button>
-          <el-button type="primary" :loading="saving" :disabled="disabled || importing || (editor === 'new' && (!draftName || !portrait))" @click="saveCharacter">{{ editor === 'new' ? '保存到角色库' : '保存分类' }}</el-button>
+          <el-button type="primary" :loading="saving" :disabled="disabled || importing || (editor === 'new' && (!draftName || !portrait))" @click="saveCharacter">{{ editor === 'new' ? '保存到我的角色库' : '保存分类' }}</el-button>
         </div>
       </div>
       <p v-if="error || readError" class="pickerError" role="alert">{{ error || readError }} <el-button v-if="readError" text @click="refresh">重新读取</el-button></p>
@@ -74,6 +75,7 @@ const busy = computed(() => importing.value || saving.value);
 const editable = isAuthDisabled() || ["OWNER", "ADMIN", "EDITOR"].includes(getMe()?.role ?? "");
 const error = ref(""), readError = ref(""), notice = ref("");
 const characters = ref<LibraryCharacter[]>([]), query = ref(""), favoritesOnly = ref(false);
+const libraryScope = ref("public");
 const genderFilter = ref(""), ageFilter = ref(""), revision = ref(0);
 const editor = shallowRef<"new" | LibraryCharacter | null>(null), draftCasting = ref<CharacterCasting>({}), draftName = ref(""), portrait = shallowRef<File>();
 const replaceId = ref("");
@@ -84,7 +86,7 @@ const importedIds = computed(() => new Set(props.projectAssets.map(item => item.
 const mediaUrl = (url: string) => url.startsWith("/") ? `/cloud${url}` : url;
 const inProject = (character: LibraryCharacter) => importedIds.value.has(character.id) || !!character.sourceAssetId && localIds.value.has(character.sourceAssetId);
 const searchParams = computed(() => {
-  const params = new URLSearchParams({ type: "Character", limit: "500" });
+  const params = new URLSearchParams({ type: "Character", limit: "500", libraryScope: libraryScope.value });
   if (query.value.trim()) params.set("q", query.value.trim());
   if (genderFilter.value) params.set("gender", genderFilter.value);
   if (ageFilter.value) params.set("ageGroup", ageFilter.value);
@@ -139,7 +141,7 @@ async function saveCharacter() {
       if (draftCasting.value.gender) params.set("gender", draftCasting.value.gender);
       if (draftCasting.value.ageGroup) params.set("ageGroup", draftCasting.value.ageGroup);
       await cloudRequest(`/library/characters?${params}`, "POST", portrait.value);
-      favoritesOnly.value = false; query.value = draftName.value; genderFilter.value = ""; ageFilter.value = "";
+      libraryScope.value = "personal"; favoritesOnly.value = false; query.value = draftName.value; genderFilter.value = ""; ageFilter.value = "";
     } else {
       await cloudRequest(`/library/assets/${encodeURIComponent(editor.value.id)}/casting`, "PUT", draftCasting.value);
     }

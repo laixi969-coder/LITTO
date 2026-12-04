@@ -38,7 +38,7 @@ function context(directory: string) {
   if (!api || !tenant || tenant.role === "VIEWER") throw new Error("整镜口型处理需要当前工作区编辑权限");
   const projectId = workspaceProject(directory, false);
   if (!projectId) throw new Error("工作目录尚未关联镜头项目");
-  return { api, tenant, projectId, scope: api.scoped(tenant.workspaceId) };
+  return { api, tenant, projectId, scope: api.scoped(tenant.workspaceId, tenant.userId) };
 }
 
 function recordPath(id: string) {

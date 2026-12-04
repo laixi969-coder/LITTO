@@ -468,7 +468,7 @@ production.get("/library/assets", (c) => {
     }, {} as Record<string, string>);
     const favorite = c.req.query("favorite");
     if (favorite !== undefined && !["true", "false"].includes(favorite)) throw bad("favorite 须为 true 或 false");
-    return c.json(searchLibrary(s, { type: t, tags, gender: c.req.query("gender"), ageGroup: c.req.query("ageGroup"), excludeName: n, q: c.req.query("q"), favorite: favorite === undefined ? undefined : favorite === "true", limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined }));
+    return c.json(searchLibrary(s, { libraryScope: c.req.query("libraryScope"), type: t, tags, gender: c.req.query("gender"), ageGroup: c.req.query("ageGroup"), excludeName: n, q: c.req.query("q"), favorite: favorite === undefined ? undefined : favorite === "true", limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined }));
 });
 production.post("/library/characters", uploadSlot, async c => {
     const { s, a } = ctx(c, "EDITOR");

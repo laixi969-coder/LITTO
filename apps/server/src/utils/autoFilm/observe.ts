@@ -324,7 +324,7 @@ function observationRender(projectId: string, media: Record<string, any>, sequen
 }
 
 export async function cameraObservationPlan(directory: string, projectId: string, mediaId: string, sequenceIds: string[]) {
-  const api = cloud()!, tenant = currentTenant()!, scope = api.scoped(tenant.workspaceId);
+  const api = cloud()!, tenant = currentTenant()!, scope = api.scoped(tenant.workspaceId, tenant.userId);
   const media = scope.get("media", mediaId);
   if (!media || media.projectId !== projectId || !media.mime.startsWith("video/") || media.deletedAt) throw new Error("只能观察当前项目的有效视频");
   const render = observationRender(projectId, media, sequenceIds);
@@ -370,7 +370,7 @@ export async function cameraObservationPlan(directory: string, projectId: string
 /** 发送完整视频与原声音，不以抽帧、音轨存在或静音检测代替完整声画观察。 */
 export async function observeVideo(directory: string, taskId: string, projectId: string, mediaId: string, prompt: string, signal: AbortSignal, cameraPlan: Awaited<ReturnType<typeof cameraObservationPlan>>, events: NarrativeEvent[], sequenceIds: string[]) {
   const api = cloud()!, tenant = currentTenant()!;
-  const scope = api.scoped(tenant.workspaceId), media = scope.get("media", mediaId);
+  const scope = api.scoped(tenant.workspaceId, tenant.userId), media = scope.get("media", mediaId);
   if (!media || media.projectId !== projectId || !media.mime.startsWith("video/") || media.deletedAt) throw new Error("只能审阅当前项目的有效视频");
   const render = observationRender(projectId, media, sequenceIds);
   if (!media.size || media.size > 100 * 1024 * 1024) throw new Error("完整视频审阅最多支持100MB，原视频保留，请在本任务内按镜头制作与导出");
@@ -499,7 +499,7 @@ export async function observeVideo(directory: string, taskId: string, projectId:
   const cameraReviews = cameraPlan.map(plan => {
     const observed = plan.checks.length ? review.cameraReviews.find(item => item.takeId === plan.takeId) : { takeId: plan.takeId, checks: [] };
     if (!observed || observed.checks.length !== plan.checks.length || new Set(observed.checks.map(item => item.id)).size !== plan.checks.length || plan.checks.some(check => !observed.checks.some(item => item.id === check.id))) throw new Error("摄影观察存在缺项、重复或错误检查点，不能视为已检查");
-    const scope = api.scoped(tenant.workspaceId), take = scope.get("takes", plan.takeId);
+    const scope = api.scoped(tenant.workspaceId, tenant.userId), take = scope.get("takes", plan.takeId);
     if (!take || (!render && take.mediaId !== mediaId) || api.shotFingerprint(scope, take.shotId) !== plan.fingerprint) throw new Error("审阅期间镜头规格已变化，请按当前规格重新观察");
     return { ...observed, fingerprint: plan.fingerprint };
   });

@@ -75,7 +75,7 @@ export async function requestProductionDecision(directory: string, toolCallId: s
   const api = cloud(), tenant = currentTenant();
   if (!api || !tenant || tenant.role === "VIEWER") throw new Error("制作选择需要已登录且有编辑权限的工作区");
   const projectId = workspaceProject(directory)!;
-  const scope = api.scoped(tenant.workspaceId);
+  const scope = api.scoped(tenant.workspaceId, tenant.userId);
   const prepared = api.prepareProductionDecision(scope, projectId, input, input.reconsider);
   if (prepared.completed) return { title: prepared.request.title, applied: true, selectedId: prepared.selectedId, reviewRequired: prepared.reviewRequired,
     answer: prepared.selectedId && (input.operation === "approveTake" || input.operation === "reviewOutput" && input.data.targetType === "take")

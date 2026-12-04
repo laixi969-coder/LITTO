@@ -7,6 +7,7 @@ import { mediaView, saveMedia, sniff, storage } from "../storage.ts";
 import { ensureCharacterPresets } from "./characterPresets.ts";
 
 export const librarySearchSchema = z.object({
+  libraryScope: z.enum(["public", "personal"]).optional(),
   type: assetInput.shape.type.optional(), tags: personaTagSchema.optional(),
   gender: castingSchema.shape.gender.or(z.literal("未标注")), ageGroup: castingSchema.shape.ageGroup.or(z.literal("未标注")),
   q: z.string().trim().max(120).optional(), favorite: z.boolean().optional(),
@@ -28,13 +29,13 @@ function referenceSnapshots(s: Scope, entry: Row): Row[] {
 }
 
 // 库与项目分别保存媒体副本。失败副本交给现有回收流程，不占用有效素材配额。
-async function copyMedia<T>(s: Scope, ids: string[], projectId: string | null, commit: (copies: Map<string, string>) => T): Promise<T> {
+async function copyMedia<T>(s: Scope, ids: string[], projectId: string | null, ownerId: string | null, commit: (copies: Map<string, string>) => T): Promise<T> {
   const copies = new Map<string, string>();
   try {
     for (const id of new Set(ids.filter(Boolean))) {
       const media = s.get("media", id);
       if (!media) throw notFound("reference media");
-      const copy = await saveMedia(s.workspaceId, projectId, await storage.get(media.storageKey), { source: "library", duration: media.duration });
+      const copy = await saveMedia(s.workspaceId, projectId, await storage.get(media.storageKey), { source: "library", ownerId, duration: media.duration });
       copies.set(id, copy.id);
     }
     for (const id of copies.keys()) if (!s.get("media", id)) throw conflict("复制期间参考图已删除，请重新选择", "stale");
@@ -67,7 +68,7 @@ export async function publishToLibrary(s: Scope, assetId: string, actor: string,
   if (!authoritative || !s.get("media", authoritative)?.mime.startsWith("image/")) throw bad("请先选择可用的定妆参考图", "no_authoritative_reference");
   const references = referenceSnapshots(s, asset);
   const tags = personaTags ? personaTagSchema.parse(personaTags) : asset.personaTags ?? {};
-  return copyMedia(s, [authoritative, ...references.map(ref => ref.mediaId)], null, copies => {
+  return copyMedia(s, [authoritative, ...references.map(ref => ref.mediaId)], null, asset.type === "Character" ? actor : null, copies => {
     beforeWrite?.(); unchanged(s, "assets", asset);
     if (!s.get("projects", asset.projectId)) throw notFound("project");
     const published = s.list("library_assets", { sourceAssetId: assetId })[0];
@@ -78,7 +79,7 @@ export async function publishToLibrary(s: Scope, assetId: string, actor: string,
     if (existing) unchanged(s, "library_assets", existing);
     else if (published) throw conflict("复制期间角色库已改变，请重新读取", "stale");
     const values = {
-      source_asset_id: asset.id, type: asset.type, name: asset.name, persona_tags: tags,
+      owner_id: asset.type === "Character" ? actor : null, source_asset_id: asset.id, type: asset.type, name: asset.name, persona_tags: tags,
       data: {
         description: asset.description ?? "", attributes: { ...reusableAttributes(asset.attributes), ...(existing?.attributes?.casting ? { casting: existing.attributes.casting } : {}) }, references: [],
         invariants: asset.invariants ?? [], allowedVariations: asset.allowedVariations ?? [], forbiddenChanges: asset.forbiddenChanges ?? [],
@@ -100,7 +101,8 @@ export function searchLibrary(s: Scope, input: unknown = {}) {
   if (!query.type || query.type === "Character") ensureCharacterPresets(s);
   const wanted = Object.entries(query.tags ?? {}).filter(([, value]) => value);
   return s.list("library_assets", {}, "reuse_count DESC, created_at DESC").filter(entry => {
-    return (!query.type || entry.type === query.type) && (!query.excludeName || entry.name !== query.excludeName)
+    return (!query.libraryScope || (entry.ownerId === null ? "public" : "personal") === query.libraryScope)
+      && (!query.type || entry.type === query.type) && (!query.excludeName || entry.name !== query.excludeName)
       && (query.favorite === undefined || Boolean(entry.favorite) === query.favorite)
       && (!query.gender || entry.type === "Character" && (entry.attributes?.casting?.gender ?? "未标注") === query.gender)
       && (!query.ageGroup || entry.type === "Character" && (entry.attributes?.casting?.ageGroup ?? "未标注") === query.ageGroup)
@@ -117,11 +119,11 @@ export function searchLibrary(s: Scope, input: unknown = {}) {
 
 export async function addLibraryCharacter(s: Scope, name: string, casting: z.infer<typeof castingSchema>, image: Buffer, actor: string, beforeWrite: () => void) {
   if (image.length < 12 || !["image/png", "image/jpeg", "image/webp"].includes(sniff(image)?.mime ?? "")) throw bad("定妆图请选择 PNG、JPG 或 WebP 图片");
-  const media = await saveMedia(s.workspaceId, null, image, { source: "upload" });
+  const media = await saveMedia(s.workspaceId, null, image, { source: "upload", ownerId: actor });
   try {
     beforeWrite();
     return tx(() => {
-      const entry = s.insert("library_assets", { type: "Character", name, data: {
+      const entry = s.insert("library_assets", { owner_id: actor, type: "Character", name, data: {
         attributes: { casting }, authoritativeReference: media.id, favorite: true,
         invariants: ["保持所选定妆图中的人物身份与面部特征"], referenceSnapshots: [],
       } });
@@ -175,7 +177,7 @@ export async function importFromLibrary(s: Scope, libraryId: string, projectId: 
   const authoritative = entry.authoritativeReference;
   if (!authoritative || !s.get("media", authoritative)?.mime.startsWith("image/")) throw bad("角色库定妆图不可用，请重新设置");
   const references = referenceSnapshots(s, entry);
-  return copyMedia(s, [authoritative, ...references.map(ref => ref.mediaId)], projectId, copies => {
+  return copyMedia(s, [authoritative, ...references.map(ref => ref.mediaId)], projectId, null, copies => {
     beforeWrite?.(); unchanged(s, "library_assets", entry);
     if (!s.get("projects", projectId)) throw notFound("project");
     const imported = findLibraryAsset(s, entry, projectId);
@@ -208,7 +210,7 @@ export async function updateLibraryReference(s: Scope, libraryId: string, mediaI
   if (!entry) throw notFound("library asset");
   if (!s.get("media", mediaId)?.mime.startsWith("image/")) throw bad("权威参考须是可用图像");
   const references = referenceSnapshots(s, entry).map(ref => ref.mediaId === entry.authoritativeReference ? { ...ref, mediaId } : ref);
-  return copyMedia(s, [mediaId, ...references.map(ref => ref.mediaId)], null, copies => {
+  return copyMedia(s, [mediaId, ...references.map(ref => ref.mediaId)], null, entry.ownerId, copies => {
     beforeWrite?.(); unchanged(s, "library_assets", entry);
     const { type, name, ...data } = assetInput.parse(entry);
     const result = s.update("library_assets", libraryId, { data: {

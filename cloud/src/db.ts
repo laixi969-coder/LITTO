@@ -139,6 +139,20 @@ CREATE INDEX idx_trial_reservations_workspace ON trial_reservations(workspace_id
         token_hash TEXT NOT NULL UNIQUE, session_hash TEXT NOT NULL, member_since TEXT,
         PRIMARY KEY(user_id,workspace_id));` },
     { id: "0017_identityAccount", sql: "CREATE INDEX idx_identity_user_provider_subject ON oauth_identities(user_id,provider,subject);" },
+    { id: "0018_characterOwners", sql: `ALTER TABLE library_assets ADD COLUMN owner_id TEXT;
+ALTER TABLE media ADD COLUMN owner_id TEXT;
+UPDATE library_assets AS l SET owner_id=COALESCE(
+    (SELECT actor_id FROM audit_logs WHERE workspace_id=l.workspace_id AND target=l.id AND action IN ('library.create','library.publish') ORDER BY created_at,rowid LIMIT 1),
+    (SELECT actor_id FROM approval_events WHERE workspace_id=l.workspace_id AND entity_id=l.id AND entity_type='library_asset' AND action='publish' ORDER BY created_at,rowid LIMIT 1), '')
+WHERE type='Character' AND NOT EXISTS (SELECT 1 FROM media WHERE id=json_extract(l.data,'$.authoritativeReference') AND source='characterPreset');
+WITH portraitOwners AS (
+    SELECT workspace_id, owner_id, json_extract(data,'$.authoritativeReference') AS media_id FROM library_assets
+    UNION ALL SELECT l.workspace_id,l.owner_id,json_extract(r.value,'$.mediaId') FROM library_assets l,json_each(l.data,'$.referenceSnapshots') r
+)
+UPDATE media AS m SET owner_id=(SELECT CASE WHEN count(DISTINCT owner_id)=1 THEN min(owner_id) ELSE '' END
+    FROM portraitOwners WHERE workspace_id=m.workspace_id AND media_id=m.id)
+WHERE project_id IS NULL AND EXISTS (SELECT 1 FROM portraitOwners WHERE workspace_id=m.workspace_id AND media_id=m.id AND owner_id IS NOT NULL);
+CREATE INDEX idx_library_owner ON library_assets(workspace_id, owner_id);` },
 ];
 
 export const db = await openSqlite(config.dbFile);
@@ -223,17 +237,20 @@ export function hydrate(table: string, r: Row | undefined): Row | undefined {
  * Workspace-scoped repository. Every read/write on a tenant table goes through
  * here so that workspace_id is enforced server-side, never by the UI.
  */
-export function scoped(workspaceId: string) {
+export function scoped(workspaceId: string, userId?: string) {
+    const restricted = (table: string) => userId !== undefined && (table === "library_assets" || table === "media");
+    const visibility = (table: string) => restricted(table) ? " AND (owner_id IS NULL OR owner_id=?)" : "";
+    const viewer = (table: string) => restricted(table) ? [userId] : [];
     const live = (table: string) => (["assets", "projects", "sequences", "scenes", "shots", "keyframes", "takes", "refs", "media", "library_assets"].includes(table) ? " AND deleted_at IS NULL" : "");
     return {
         workspaceId,
         get(table: string, id: string, includeDeleted = false) {
-            return hydrate(table, get(`SELECT * FROM ${table} WHERE id=? AND workspace_id=?${includeDeleted ? "" : live(table)}`, id, workspaceId));
+            return hydrate(table, get(`SELECT * FROM ${table} WHERE id=? AND workspace_id=?${includeDeleted ? "" : live(table)}${visibility(table)}`, id, workspaceId, ...viewer(table)));
         },
         list(table: string, where: Record<string, any> = {}, order = "created_at") {
             const keys = Object.keys(where);
             const cond = keys.map((k) => `${snake(k)}=?`).join(" AND ");
-            const rows = all(`SELECT * FROM ${table} WHERE workspace_id=?${live(table)}${cond ? " AND " + cond : ""} ORDER BY ${order}`, workspaceId, ...keys.map((k) => where[k]));
+            const rows = all(`SELECT * FROM ${table} WHERE workspace_id=?${live(table)}${visibility(table)}${cond ? " AND " + cond : ""} ORDER BY ${order}`, workspaceId, ...viewer(table), ...keys.map((k) => where[k]));
             return rows.map((r) => hydrate(table, r)!);
         },
         insert(table: string, row: Row) {
@@ -248,14 +265,14 @@ export function scoped(workspaceId: string) {
             if (cols.length) {
                 const vals = Object.values(patch).map((v) => (v !== null && typeof v === "object" ? j(v) : v));
                 const hasUpdated = colsOf(table).includes("updated_at");
-                run(`UPDATE ${table} SET ${cols.map((c) => `${c}=?`).join(",")}${hasUpdated ? ",updated_at=?" : ""} WHERE id=? AND workspace_id=?`, ...vals, ...(hasUpdated ? [now()] : []), id, workspaceId);
+                run(`UPDATE ${table} SET ${cols.map((c) => `${c}=?`).join(",")}${hasUpdated ? ",updated_at=?" : ""} WHERE id=? AND workspace_id=?${visibility(table)}`, ...vals, ...(hasUpdated ? [now()] : []), id, workspaceId, ...viewer(table));
             }
             const out = this.get(table, id, true)!;
             publishChange(table, id, workspaceId, (out as any)?.projectId ?? null);
             return out;
         },
         softDelete(table: string, id: string) {
-            run(`UPDATE ${table} SET deleted_at=? WHERE id=? AND workspace_id=?`, now(), id, workspaceId);
+            run(`UPDATE ${table} SET deleted_at=? WHERE id=? AND workspace_id=?${visibility(table)}`, now(), id, workspaceId, ...viewer(table));
             if (TRACKED.has(table)) publishChange(table, id, workspaceId, table === "projects" ? id : ((get(`SELECT project_id FROM ${table} WHERE id=?`, id) as any)?.project_id ?? null));
         },
     };

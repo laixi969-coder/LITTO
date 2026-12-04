@@ -8,7 +8,7 @@ export async function requestKeyframeApproval(directory: string, toolCallId: str
   const api = cloud(), tenant = currentTenant();
   if (!api || !tenant || tenant.role === "VIEWER") throw new Error("采用关键帧需要已登录且有编辑权限的工作区");
   const projectId = workspaceProject(directory)!;
-  const scope = api.scoped(tenant.workspaceId);
+  const scope = api.scoped(tenant.workspaceId, tenant.userId);
   const frames = api.prepareKeyframeApproval(scope, projectId, keyframeIds);
   const pending = frames.filter(item => !item.approved);
   const reviewRequired = frames.filter(item => item.reviewRequired).map(item => item.id);

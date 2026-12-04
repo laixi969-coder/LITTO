@@ -94,7 +94,7 @@ function identity(directory: string, create = false) {
 
 async function findCurrentPlayback(task: AutoFilmTask, mediaId: string | undefined) {
   if (!mediaId) return undefined;
-  const { api, tenant } = identity(task.directory), media = api.scoped(tenant.workspaceId).get("media", mediaId);
+  const { api, tenant } = identity(task.directory), media = api.scoped(tenant.workspaceId, tenant.userId).get("media", mediaId);
   const plan = await cameraObservationPlan(task.directory, task.projectId, mediaId, task.sequenceIds);
   const snapshot = await narrativePlan(task), observerKey = videoObservationModel().key;
   return task.playbacks.findLast(item => item.mediaId === mediaId && item.hash === media?.hash
@@ -117,7 +117,7 @@ export async function get(directory: string): Promise<AutoFilmTask | null> {
   const { task } = await readCurrent(directory);
   if (task?.output) {
     const { api, tenant } = identity(directory);
-    const scope = api.scoped(tenant.workspaceId), render = scope.get("renders", task.output.renderId);
+    const scope = api.scoped(tenant.workspaceId, tenant.userId), render = scope.get("renders", task.output.renderId);
     const media = render && api.finalRenderMedia(scope, render);
     if (!media || media.id !== task.output.mediaId || render?.projectId !== task.projectId || render.sequenceId !== task.output.sequenceId
       || render.manifest?.options?.draft || render.manifest?.quality?.coverage === "fileIntegrity")
@@ -224,7 +224,7 @@ function launch(task: AutoFilmTask, folder: string) {
           if (tool.name === "requestStoryDecision" && input.decision?.type === "release") throw new Error("自动成片不执行发布或填写发布反馈");
           if (task.handoffSessionFile && (["updateStoryProject", "saveStoryDraft", "requestStoryApproval", "requestStoryDecision"].includes(tool.name) || tool.name === "productionSpec" && input.operation === "sequence")) throw new Error("交接任务沿用原有剧本和指定序列，不能重写剧本、重新采用或创建新序列");
           if (tool.name === "productionSpec" && ["publishAsset", "favoriteAsset"].includes(input.operation)) throw new Error("本任务只制作当前项目，不修改跨项目角色库");
-          const { api, tenant } = identity(task.directory), scope = api.scoped(tenant.workspaceId);
+          const { api, tenant } = identity(task.directory), scope = api.scoped(tenant.workspaceId, tenant.userId);
           const operationData = input.data ?? {};
           if (tool.name === "productionSpec" && ["render", "agentReviewFinal"].includes(input.operation)) {
             if (input.operation === "render" && operationData.options?.draft) await assertNarrativeGeneration(task);
@@ -342,7 +342,7 @@ function launch(task: AutoFilmTask, folder: string) {
       async execute(_id, input) {
         countToolCall();
         const { mediaId, focus } = z.object({ mediaId: z.string().min(1), focus: z.string().min(1).max(12000) }).parse(input);
-        const { api, tenant } = identity(task.directory), media = api.scoped(tenant.workspaceId).get("media", mediaId);
+        const { api, tenant } = identity(task.directory), media = api.scoped(tenant.workspaceId, tenant.userId).get("media", mediaId);
         const cameraPlan = await cameraObservationPlan(task.directory, task.projectId, mediaId, task.sequenceIds);
         const { snapshot, review } = await currentNarrativeReview(task, signal);
         const events = review.scenes.flatMap(scene => (scene.events ?? []).map(event => ({ ...event, sceneId: scene.sceneId })));
@@ -368,7 +368,7 @@ function launch(task: AutoFilmTask, folder: string) {
       async execute(_id, input) {
         countToolCall();
         const { renderId } = z.object({ renderId: z.string().min(1) }).parse(input);
-        const { api, tenant } = identity(task.directory), scope = api.scoped(tenant.workspaceId);
+        const { api, tenant } = identity(task.directory), scope = api.scoped(tenant.workspaceId, tenant.userId);
         await assertNarrativeReady(task);
         const { issues } = await currentNarrativeReview(task, signal);
         await save();

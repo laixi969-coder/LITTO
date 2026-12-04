@@ -106,7 +106,7 @@ export function usage(workspaceId: string) {
 }
 
 export async function saveMedia(workspaceId: string, projectId: string | null, data: Buffer, opts: {
-    source: string; uploadId?: string; mime?: string; duration?: number; allowUnsniffed?: boolean; signal?: AbortSignal;
+    source: string; ownerId?: string | null; uploadId?: string; mime?: string; duration?: number; allowUnsniffed?: boolean; signal?: AbortSignal;
     /** 文件落盘后、媒资登记前核验外部状态；失败时回收文件。 */
     afterWrite?: () => Promise<void>;
     /** 与媒资登记在同一事务内同步更新业务记录。 */
@@ -137,7 +137,7 @@ export async function saveMedia(workspaceId: string, projectId: string | null, d
         if (!current || usage(workspaceId).bytes + reservedUploadBytes(workspaceId, opts.uploadId) + data.length > current.quota_bytes) throw conflict("storage quota exceeded", "quota_exceeded");
         const hash = sha256(data);
         row = tx(() => {
-            const media = scoped(workspaceId).insert("media", { id, project_id: projectId, mime, size: data.length, hash, duration: probed?.duration ?? opts.duration ?? null, width: s?.width ?? probed?.width ?? null, height: s?.height ?? probed?.height ?? null, source: opts.source, storage_key: key });
+            const media = scoped(workspaceId).insert("media", { id, owner_id: opts.ownerId ?? null, project_id: projectId, mime, size: data.length, hash, duration: probed?.duration ?? opts.duration ?? null, width: s?.width ?? probed?.width ?? null, height: s?.height ?? probed?.height ?? null, source: opts.source, storage_key: key });
             opts.onSaved?.(id, hash);
             return media;
         });

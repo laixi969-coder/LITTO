@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { clientIp } from "./requestSecurity.ts";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
-import { authenticate, setSessionCookie, takeShareWindow } from "./auth.ts";
+import { authenticate, resolveSession, tokenOf, setSessionCookie, takeShareWindow } from "./auth.ts";
 import { z } from "zod";
 import { body } from "./http.ts";
 import { authPublic, platform } from "./routes/platform.ts";
@@ -78,14 +78,14 @@ app.get("/media/:id/file", async (c) => {
     const id = c.req.param("id");
     if (!exp || !sig || !checkSignedUrl(id, exp, sig)) return c.json({ error: "invalid or expired link" }, 403);
     const m = get("SELECT * FROM media WHERE id=? AND deleted_at IS NULL", id);
-    if (!m) return c.json({ error: "not found" }, 404);
+    if (!m || (m.owner_id !== null && resolveSession(tokenOf(c), m.workspace_id)?.user.id !== m.owner_id)) return c.json({ error: "not found" }, 404);
     const variant = c.req.query("variant");
     const key = variant === "thumb" && m.thumbnail_key ? m.thumbnail_key : variant === "proxy" && m.proxy_key ? m.proxy_key : m.storage_key;
     const mime = key === m.thumbnail_key ? "image/jpeg" : key === m.proxy_key ? "video/mp4" : m.mime;
     const path = mediaReadPath(key);
     const size = (await stat(path)).size;
     // SVG could carry script: serve it inert.
-    const headers: Record<string, string> = { "content-type": mime, "cache-control": "private, max-age=300", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "x-content-type-options": "nosniff", "accept-ranges": "bytes" };
+    const headers: Record<string, string> = { "content-type": mime, "cache-control": m.owner_id === null ? "private, max-age=300" : "private, no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "x-content-type-options": "nosniff", "accept-ranges": "bytes" };
     const range = c.req.header("range");
     if (range) {
         const match = /^bytes=(\d*)-(\d*)$/.exec(range);

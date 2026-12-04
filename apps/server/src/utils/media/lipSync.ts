@@ -36,7 +36,7 @@ export async function validateSpeechInputs(directory: string, request: MediaGene
     && take.sourceKey === speechSourceKey(line, project.roles.find(role => role.id === line.roleId))));
   const api = cloud(), tenant = currentTenant();
   const projectId = workspaceProject(directory, false);
-  const scope = api && tenant ? api.scoped(tenant.workspaceId) : null;
+  const scope = api && tenant ? api.scoped(tenant.workspaceId, tenant.userId) : null;
   if (projectId && scope?.list("shots", { projectId }).some(shot => shot.creativeBrief?.dialogue?.lines?.length)) {
     const shot = line?.shotId ? scope.get("shots", line.shotId) : null;
     const planned = shot?.creativeBrief?.dialogue?.lines;
@@ -177,7 +177,7 @@ export async function importSpeechTake(directory: string, input: { assemblyId?: 
   const tenant = currentTenant(), api = cloud();
   if (!tenant || !api || tenant.role === "VIEWER") throw Object.assign(new Error("无权登记口型候选"), { status: 403 });
   const projectId = workspaceProject(directory)!;
-  const scope = api.scoped(tenant.workspaceId);
+  const scope = api.scoped(tenant.workspaceId, tenant.userId);
   if (scope.get("shots", input.shotId)?.projectId !== projectId) throw new Error("镜头不属于当前工作区项目");
   api.assertSpeechPlan(scope, scope.get("shots", input.shotId)!);
   const { project } = await readVoiceProject(directory);

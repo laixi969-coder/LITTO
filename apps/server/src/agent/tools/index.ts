@@ -139,7 +139,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
         if (operation === "setQuality") return saveMediaQuality(cwd, data, undefined, signal);
         const api = cloud(), tenant = currentTenant();
         if (!api || !tenant || tenant.role === "VIEWER") throw new Error("制片工具需要已登录且有编辑权限的工作区");
-        const scope = api.scoped(tenant.workspaceId), projectId = workspaceProject(cwd)!;
+        const scope = api.scoped(tenant.workspaceId, tenant.userId), projectId = workspaceProject(cwd)!;
         if (operation === "blocking") {
           const { shotId, scene, save } = blockingRequestSchema.pick({ scene: true, save: true }).partial().extend({ shotId: z.string().min(1).max(128) }).strict().parse(data);
           const shot = scope.get("shots", shotId);
@@ -321,7 +321,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
           const request = schema.parse(data.request);
           return prepareShot(cwd, data.kind, data.shotId, request, true);
         }
-        return api.workspaceProduction(api.scoped(tenant.workspaceId), workspaceProject(cwd)!, operation, data, tenant.userId);
+        return api.workspaceProduction(api.scoped(tenant.workspaceId, tenant.userId), workspaceProject(cwd)!, operation, data, tenant.userId);
       },
       listModels: listMediaModels,
       compose: (request, signal) => composeFilm(cwd, request, signal),
@@ -339,7 +339,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
             if (kind === "image") {
               const api = cloud(), tenant = currentTenant();
               if (api && tenant) {
-                const scope = api.scoped(tenant.workspaceId);
+                const scope = api.scoped(tenant.workspaceId, tenant.userId);
                 if (scope.get("shots", parsed.shotId!)?.projectId !== workspaceProject(cwd)) throw new Error("镜头不属于当前项目");
                 const frames = scope.list("keyframes", { shotId: parsed.shotId });
                 const jobs = scope.list("generation_jobs", { targetType: "shot", targetId: parsed.shotId, kind: "image" });

@@ -173,7 +173,7 @@ platform.get("/media/:id", (c) => {
 });
 platform.delete("/media/:id", async (c) => {
     const { a } = ctx(c, "EDITOR");
-    if (!scoped(a.workspaceId).get("media", c.req.param("id"))) throw notFound("media");
+    if (!scoped(a.workspaceId, a.user.id).get("media", c.req.param("id"))) throw notFound("media");
     await softDeleteMedia(a.workspaceId, c.req.param("id"));
     return c.json({ ok: true });
 });

@@ -10,8 +10,7 @@ export function characterPresetPath(key: string) {
 }
 
 export function ensureCharacterPresets(s: Scope) {
-  if (process.env.toonflowDesktop === "1") return;
-  const key = `webCharacterPresets/${s.workspaceId}`;
+  const key = `publicCharacterPresets/${s.workspaceId}`;
   const installed = setting<string[]>(key, []);
   const missing = presets.filter(preset => !installed.includes(preset.hash));
   if (!missing.length) return;
@@ -20,7 +19,7 @@ export function ensureCharacterPresets(s: Scope) {
       // 升级时沿用既有收藏的 ID 与删除状态，保持旧项目引用有效。
       const existing = get(`SELECT 1 FROM library_assets l JOIN media m
         ON m.workspace_id=l.workspace_id AND m.id=json_extract(l.data,'$.authoritativeReference')
-        WHERE l.workspace_id=? AND l.type='Character' AND l.name=? AND m.hash=?`, s.workspaceId, name, hash);
+        WHERE l.workspace_id=? AND l.owner_id IS NULL AND l.type='Character' AND l.name=? AND m.hash=?`, s.workspaceId, name, hash);
       if (existing) continue;
       const media = s.insert("media", { project_id: null, mime, size, width, height, hash, source: "characterPreset", storage_key: `characterPresets/${hash}` });
       s.insert("library_assets", { type: "Character", name, data: {

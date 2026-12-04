@@ -139,7 +139,7 @@ export async function assertCurrentSpeechAudio(directory: string, shot: Record<s
   if (!shot.creativeBrief?.dialogue?.lines?.length) return;
   const tenant = currentTenant(), api = cloud();
   if (!tenant || !api) throw new Error("缺少配音规划的工作区身份");
-  const scope = api.scoped(tenant.workspaceId);
+  const scope = api.scoped(tenant.workspaceId, tenant.userId);
   const saved = await readVoiceProject(directory);
   for (const [index, line] of shot.creativeBrief.dialogue.lines.entries()) {
     const audio = currentVoiceLine(saved.project, shot, index, scope.get("assets", line.speakerId)?.name ?? "", api.shotDialogueMode(scope, shot) === "post");

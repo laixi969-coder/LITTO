@@ -297,7 +297,7 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
   const tenant = currentTenant();
   const api = cloud();
   if (!tenant || !api || tenant.role === "VIEWER") throw Object.assign(new Error("无权制作镜头"), { status: 403 });
-  const scope = api.scoped(tenant.workspaceId);
+  const scope = api.scoped(tenant.workspaceId, tenant.userId);
   const model = (await listMediaModels(true)).find(item => item.providerId === request.providerId && item.modelId === request.modelId && item.type === kind);
   if (!model) throw Object.assign(new Error("模型不存在"), { status: 400 });
   if (kind === "image") {
