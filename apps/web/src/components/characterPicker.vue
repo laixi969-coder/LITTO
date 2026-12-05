@@ -24,6 +24,11 @@
         <label>年龄段<select v-model="ageFilter" aria-label="年龄段" :disabled="busy"><option value="">全部年龄段</option><option v-for="item in castingAgeGroups" :key="item" :value="item">{{ item }}（{{ castingAgeRanges[item] }}）</option><option>未标注</option></select></label>
         <el-checkbox v-model="favoritesOnly" :disabled="busy">只看收藏</el-checkbox>
       </div>
+      <div v-if="libraryScope === 'public'" class="characterTypeFilters" role="group" aria-label="按角色类型筛选">
+        <button v-for="item in characterTypeOptions" :key="item" type="button" :aria-pressed="characterTypeFilter === item" :disabled="busy" @click="characterTypeFilter = item">
+          {{ item || '全部' }} <span>{{ characterTypeCounts ? characterTypeCounts.get(item) ?? 0 : '–' }}</span>
+        </button>
+      </div>
       <div v-if="editor" class="castingEditor" :aria-label="editor === 'new' ? '添加角色' : '编辑角色分类'">
         <strong>{{ editor === 'new' ? '添加角色' : '编辑分类 · ' + editor.name }}</strong>
         <template v-if="editor === 'new'">
@@ -40,18 +45,18 @@
       <p v-if="error || readError" class="pickerError" role="alert">{{ error || readError }} <el-button v-if="readError" text @click="refresh">重新读取</el-button></p>
       <p v-if="notice" class="pickerHint" role="status">{{ notice }}</p>
       <p v-if="loading" class="pickerHint" role="status">正在读取角色…</p>
-      <div v-else-if="characters.length" class="characterGrid">
-        <article v-for="character in characters" :key="character.id" :class="{ selected: selectedIds.has(character.id) || inProject(character) }">
+      <div v-else-if="visibleCharacters.length" class="characterGrid">
+        <article v-for="character in visibleCharacters" :key="character.id" :class="{ selected: selectedIds.has(character.id) || inProject(character) }">
           <el-image v-if="character.media" :src="mediaUrl(character.media.url)" :alt="character.name" :previewSrcList="(character.images?.length ? character.images : [character.media]).map(image => mediaUrl(image.url))" previewTeleported fit="contain" loading="lazy" />
           <label class="characterChoice"><input type="checkbox" :checked="selectedIds.has(character.id) || (!selectExisting && inProject(character))" :disabled="!editable || disabled || busy || (!selectExisting && inProject(character)) || !!replacing && selectedIds.has(character.id) || !character.media" @change="toggleCharacter(character)" /><strong>{{ character.name }}</strong></label>
-          <small>{{ character.attributes?.casting?.gender ?? '性别未标注' }} · {{ character.attributes?.casting?.ageGroup ?? '年龄未标注' }}</small>
+          <small><template v-if="character.characterType">{{ character.characterType }} · </template>{{ character.attributes?.casting?.gender ?? '性别未标注' }} · {{ character.attributes?.casting?.ageGroup ?? '年龄未标注' }}</small>
           <p v-if="character.description" :title="character.description">{{ character.description }}</p>
           <small v-if="inProject(character)">已在本项目</small>
           <small v-else-if="!character.media">定妆图不可用</small>
           <button v-if="editable" class="editCasting" type="button" :aria-label="`编辑${character.name}的分类`" :disabled="disabled || busy || !!editor" @click="openEditor(character)">编辑分类</button>
         </article>
       </div>
-      <p v-else-if="!readError" class="pickerHint">{{ query || genderFilter || ageFilter || favoritesOnly ? '没有匹配的角色，可调整筛选条件。' : '角色库里还没有角色。可上传定妆图，或从项目资产中收藏角色。' }}</p>
+      <p v-else-if="!readError" class="pickerHint">{{ query || activeCharacterType || genderFilter || ageFilter || favoritesOnly ? '没有匹配的角色，可调整筛选条件。' : '角色库里还没有角色。可上传定妆图，或从项目资产中收藏角色。' }}</p>
     </div>
     <div v-if="selections.length" class="pickerFooter">
       <span role="status">已选 {{ selections.length }} 位角色{{ projectId ? '' : '，开始创作时带入项目' }}</span>
@@ -62,7 +67,7 @@
 
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from "vue";
-import { castingAgeGroups, castingAgeRanges, castingGenders, type CharacterCasting } from "@toonflow/tool-media-generation/characterCasting";
+import { castingAgeGroups, castingAgeRanges, castingGenders, libraryCharacterTypes, type CharacterCasting, type LibraryCharacterType } from "@toonflow/tool-media-generation/characterCasting";
 import { cloudRequest, getMe, isAuthDisabled } from "@/lib/session";
 import { importCharacters, type CharacterSelection, type LibraryCharacter } from "@/lib/characterAssets";
 
@@ -76,6 +81,13 @@ const editable = isAuthDisabled() || ["OWNER", "ADMIN", "EDITOR"].includes(getMe
 const error = ref(""), readError = ref(""), notice = ref("");
 const characters = ref<LibraryCharacter[]>([]), query = ref(""), favoritesOnly = ref(false);
 const libraryScope = ref("public");
+const characterTypeOptions = ["", ...libraryCharacterTypes] as const;
+const characterTypeFilter = ref<LibraryCharacterType | "">("");
+const activeCharacterType = computed(() => libraryScope.value === "public" ? characterTypeFilter.value : "");
+const visibleCharacters = computed(() => activeCharacterType.value
+  ? characters.value.filter(character => character.characterType === activeCharacterType.value)
+  : characters.value);
+const characterTypeCounts = shallowRef<Map<LibraryCharacterType | "", number>>();
 const genderFilter = ref(""), ageFilter = ref(""), revision = ref(0);
 const editor = shallowRef<"new" | LibraryCharacter | null>(null), draftCasting = ref<CharacterCasting>({}), draftName = ref(""), portrait = shallowRef<File>();
 const replaceId = ref("");
@@ -99,6 +111,22 @@ function focusRole(id: string) {
   if (id) selectedCast.value?.querySelector<HTMLInputElement>('[data-actor-id="' + CSS.escape(id) + '"] input')?.focus();
 }
 defineExpose({ refresh, importSelection, focusRole });
+watch([expanded, libraryScope, revision], async ([open, scope], _, onCleanup) => {
+  if (!open || scope !== "public") return;
+  let active = true;
+  onCleanup(() => { active = false; });
+  try {
+    const rows = await cloudRequest<LibraryCharacter[]>("/library/assets?type=Character&limit=500&libraryScope=public");
+    if (!active) return;
+    const counts = new Map<LibraryCharacterType | "", number>([["", rows.length]]);
+    for (const { characterType } of rows) {
+      if (characterType) counts.set(characterType, (counts.get(characterType) ?? 0) + 1);
+    }
+    characterTypeCounts.value = counts;
+  } catch {
+    if (active) characterTypeCounts.value = undefined;
+  }
+}, { immediate: true });
 watch([expanded, searchParams, revision], ([open, params], previous, onCleanup) => {
   if (!open) return;
   let active = true;
@@ -175,6 +203,14 @@ async function importSelection() {
     .pickerFilters, .castingEditor { display: flex; align-items: end; flex-wrap: wrap; gap: 10px 16px; margin-top: 12px;
       label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--studioMuted); }
       select, input { max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--studioBorder); border-radius: var(--ui-radius); background: var(--studioSurface); color: var(--studioInk); font: inherit; }
+    }
+    .characterTypeFilters { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto;
+      button { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--studioBorder); border-radius: var(--ui-radius); background: var(--studioSurface); color: var(--studioInk); font: inherit; font-size: 12px; cursor: pointer;
+        span { color: var(--studioMuted); font-variant-numeric: tabular-nums; }
+        &[aria-pressed="true"] { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); color: var(--el-color-primary); span { color: inherit; } }
+        &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -3px; }
+        &:disabled { opacity: 0.6; cursor: default; }
+      }
     }
     .castingEditor { padding: 14px; border: 1px solid var(--studioBorder); border-radius: var(--ui-radius); > strong { width: 100%; } .editorActions { margin-left: auto; } }
     .pickerError { color: var(--el-color-danger); font-size: 13px; }

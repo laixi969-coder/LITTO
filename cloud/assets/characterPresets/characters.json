@@ -1,6 +1,7 @@
 [
   {
     "name": "韦晴",
+    "characterType": "时尚",
     "file": "weiQing.png",
     "hash": "6ccefc360b6e575759c74c4bef1d2b7ba934d0ae38e404554c63954d62b480f2",
     "description": "25 岁，极简时装模特，冷感剪裁。齐下颌黑色短发，利落灰黑西装，冷感秀场气质。",
@@ -38,6 +39,7 @@
   },
   {
     "name": "许遥",
+    "characterType": "时尚",
     "file": "xuYao.jpg",
     "hash": "37813e4ae90596e2ce8e067b53f35a5f346c85119e233c75a369e2f0a2f04050",
     "description": "27 岁，运动时尚模特，都市运动。高马尾和浅雀斑，钴蓝运动夹克，明快有活力。",
@@ -75,6 +77,7 @@
   },
   {
     "name": "林岫",
+    "characterType": "时尚",
     "file": "linXiu.jpg",
     "hash": "8e0bbddbbf6080f7fc86ce57609e4e4177e1cf94e51f91d182a09197d61376c8",
     "description": "31 岁，精品时装模特，安静轻奢。低发髻、高颧骨，米白丝质上衣配宽腿裤，成熟优雅。",
@@ -112,6 +115,7 @@
   },
   {
     "name": "廖川",
+    "characterType": "时尚",
     "file": "liaoChuan.jpg",
     "hash": "f4d122b32178f604d1921e510b11c2666f5cd163913ad21a3b47896544c6e129",
     "description": "26 岁，男装模特，冷感剪裁。利落侧分、清晰下颌，黑色双排扣西装，冷峻有型。",
@@ -149,6 +153,7 @@
   },
   {
     "name": "周至",
+    "characterType": "时尚",
     "file": "zhouZhi.jpg",
     "hash": "05484b1177cb46595a3e1f84b2d62e0fed6717c1cf99787bff73c3386e280cf8",
     "description": "28 岁，运动男装模特，都市运动。短卷发、暖肤色，砂色机能夹克，运动感鲜明。",
@@ -186,6 +191,7 @@
   },
   {
     "name": "冯望",
+    "characterType": "时尚",
     "file": "fengWang.jpg",
     "hash": "364afaa8d36068503064d4c00f146b71db846db17c4b42953bb3ada900065c15",
     "description": "34 岁，男装模特，成熟轻奢。后梳短发、整齐胡茬，咖啡色西装配象牙白针织，温润成熟。",
@@ -223,6 +229,7 @@
   },
   {
     "name": "宋知意",
+    "characterType": "时尚",
     "file": "songZhiyi.jpg",
     "hash": "16312534d51ad3cf2b5cc34a5d8e5eac9571088e1ed395d480948ffcf4836fbc",
     "description": "23 岁，都市爱情剧女主，清冷精致。清冷都市女主。雕塑肩银蓝西装、银色扣饰和象牙白高腰长裤。",
@@ -260,6 +267,7 @@
   },
   {
     "name": "苏晚宁",
+    "characterType": "古装",
     "file": "suWanning.jpg",
     "hash": "3ba18622dde7192f95a59093c8b949a9626865aaa9d19bf127180055a85e31ec",
     "description": "25 岁，唐风古装剧女主，明艳灵动。明艳唐风女主。石榴红绣花短襦、高腰长裙、金色花簪。",
@@ -297,6 +305,7 @@
   },
   {
     "name": "顾屿",
+    "characterType": "时尚",
     "file": "guYu.jpg",
     "hash": "174ce8233b5374c01bcf26c0e92dfa30ca06a5433b4deb79636af3da228ae39c",
     "description": "24 岁，都市偶像剧男主，清冷帅气。冷峻都市男主。黑银不对称短皮衣、立体肩线和锋利高腰长裤。",
@@ -334,6 +343,7 @@
   },
   {
     "name": "陆星野",
+    "characterType": "古装",
     "file": "luXingye.jpg",
     "hash": "75554dcb031693ccac9dcb6ef7e17eed76ad4a2cf1d95c61b106bccafdc2cb79",
     "description": "26 岁，明风古装剧男主，清朗贵气。俊朗明风男主。云纹孔雀青圆领袍、青玉束带与束发。",
@@ -368,5 +378,1299 @@
     "size": 2672005,
     "width": 2752,
     "height": 1536
+  },
+  {
+    "name": "岑青",
+    "characterType": "时尚",
+    "file": "cenQingSheet.jpg",
+    "hash": "28f08e750d941083617703020c2769be6c9b9bcf10df35b72832f8e68e7a7346",
+    "description": "29 岁，179 cm，建筑师。长方脸、宽眼距、齐耳乌黑短直发。墨绿色收腰长马甲、奶油白阔腿长裤、方头黑皮鞋。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "齐耳乌黑短直发",
+        "makeup": "自然半哑光肤质",
+        "costume": "墨绿色收腰长马甲、奶油白阔腿长裤、方头黑皮鞋"
+      },
+      "characterDirection": {
+        "behavior": "一手搭在裤袋边，站姿挺直"
+      }
+    },
+    "invariants": [
+      "长方脸、宽眼距、齐耳乌黑短直发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 348608,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "92e6491ec87d290ce41e741f253a43da018b7f47c31b1e4526cba39e97d57eb7",
+      "file": "cenQing.jpg"
+    }
+  },
+  {
+    "name": "梁夏",
+    "characterType": "时尚",
+    "file": "liangXiaSheet.jpg",
+    "hash": "ee6b2476af0becf1db205c785f1ca8e93d98cd56478f2d61ea97dc34606a7385",
+    "description": "25 岁，177 cm，舞者。蜜色皮肤、圆眼、鼻梁浅雀斑、蓬松短卷发。朱红色短款飞行夹克、石墨色百褶短裙、黑色及膝平底靴。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "蓬松短卷发",
+        "makeup": "自然半哑光肤质",
+        "costume": "朱红色短款飞行夹克、石墨色百褶短裙、黑色及膝平底靴"
+      },
+      "characterDirection": {
+        "behavior": "重心落在右腿，松肩微笑"
+      }
+    },
+    "invariants": [
+      "蜜色皮肤、圆眼、鼻梁浅雀斑、蓬松短卷发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 384396,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "7c41fbb418c279dbe393cf2c5d14eb4f26652f78496d4a3b946dc29454f038a3",
+      "file": "liangXia.jpg"
+    }
+  },
+  {
+    "name": "闻溪",
+    "characterType": "时尚",
+    "file": "wenXiSheet.jpg",
+    "hash": "a57455a20ed0b33170b80e28ac3af4864aa475547a939fa0acd2fa550e1f6008",
+    "description": "32 岁，181 cm，画廊主理人。菱形脸、细长上挑眼、黑色贴头低髻。深紫色斜裁长裙、拉丝银宽手镯、细带低跟鞋。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "黑色贴头低髻",
+        "makeup": "自然半哑光肤质",
+        "costume": "深紫色斜裁长裙、拉丝银宽手镯、细带低跟鞋"
+      },
+      "characterDirection": {
+        "behavior": "双手轻叠于身前，微抬下巴"
+      }
+    },
+    "invariants": [
+      "菱形脸、细长上挑眼、黑色贴头低髻。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 311254,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "4e6a49d38ab06d20e6e560c189b19c3f7509636b5718ec1f24ff8a07e5c643a8",
+      "file": "wenXi.jpg"
+    }
+  },
+  {
+    "name": "白榆",
+    "characterType": "时尚",
+    "file": "baiYuSheet.jpg",
+    "hash": "06ad9bb59e071d75b20c5bd00b42550459094cca6dfadfdc85b7e0f101ce6d7c",
+    "description": "27 岁，178 cm，唱作人。心形脸、弯眉、饱满下唇、深栗色长波浪发。烟蓝色做旧牛仔短夹克、同色高腰微喇长裤、酒红尖头踝靴。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "深栗色长波浪发",
+        "makeup": "自然半哑光肤质",
+        "costume": "烟蓝色做旧牛仔短夹克、同色高腰微喇长裤、酒红尖头踝靴"
+      },
+      "characterDirection": {
+        "behavior": "侧身半步，拇指勾住裤袋"
+      }
+    },
+    "invariants": [
+      "心形脸、弯眉、饱满下唇、深栗色长波浪发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 481652,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "95d0028a8ac159aae3ac3802ed1c8de8cefa6cd7e6f33e0b9593404d8a78f467",
+      "file": "baiYu.jpg"
+    }
+  },
+  {
+    "name": "祝葵",
+    "characterType": "时尚",
+    "file": "zhuKuiSheet.jpg",
+    "hash": "e534bc4bf9940a930ac5615c405eaf5fdafe9af0a55967e4bd6795965810ee54",
+    "description": "34 岁，180 cm，杂志编辑。宽颧方脸、单眼皮、短眉、黑色侧分精灵短发。象牙白长风衣敞穿、黑色细针织衫、黑色烟管裤、亮红乐福鞋。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "黑色侧分精灵短发",
+        "makeup": "自然半哑光肤质",
+        "costume": "象牙白长风衣敞穿、黑色细针织衫、黑色烟管裤、亮红乐福鞋"
+      },
+      "characterDirection": {
+        "behavior": "跨出一步，目光直视镜头"
+      }
+    },
+    "invariants": [
+      "宽颧方脸、单眼皮、短眉、黑色侧分精灵短发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 362721,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "43f5f76614d5b1dbeb642726d88e01e4b160af4b2723c337ed02a6633b024efa",
+      "file": "zhuKui.jpg"
+    }
+  },
+  {
+    "name": "裴序",
+    "characterType": "时尚",
+    "file": "peiXuSheet.jpg",
+    "hash": "494647eaaff486693485cd85c64f6d78f781137c5efc34b268cb671b8bad2a13",
+    "description": "32 岁，189 cm，家具设计师。窄长脸、深眼窝、高鼻梁、黑色偏分直发。深海军蓝双排扣西装、浅蓝敞领衬衫、黑色德比鞋。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "黑色偏分直发",
+        "makeup": "自然半哑光肤质",
+        "costume": "深海军蓝双排扣西装、浅蓝敞领衬衫、黑色德比鞋"
+      },
+      "characterDirection": {
+        "behavior": "一手扶袖口，肩线平直"
+      }
+    },
+    "invariants": [
+      "窄长脸、深眼窝、高鼻梁、黑色偏分直发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 295712,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "1fb102854e91da14b5bfbcb58758a4c106934cdce16ff8bcc10e1abdf71e2e6e",
+      "file": "peiXu.jpg"
+    }
+  },
+  {
+    "name": "钟野",
+    "characterType": "时尚",
+    "file": "zhongYeSheet.jpg",
+    "hash": "c1a5aad62be20a399cd874f51901cc82f9a083f5dabe94cece8bf4b5fbc3c2bc",
+    "description": "26 岁，186 cm，街舞编导。小麦肤色、方下颌、宽鼻翼、黑色圆寸。藏青短款工装夹克、橘色针织背心、沙色宽裤、复古跑鞋。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "黑色圆寸",
+        "makeup": "自然半哑光肤质",
+        "costume": "藏青短款工装夹克、橘色针织背心、沙色宽裤、复古跑鞋"
+      },
+      "characterDirection": {
+        "behavior": "双脚错开，放松屈膝"
+      }
+    },
+    "invariants": [
+      "小麦肤色、方下颌、宽鼻翼、黑色圆寸。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 374361,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "c7fa3ae975570875ffd48fd87449fa3b3f669630431a98a0ca61832f1ae681a0",
+      "file": "zhongYe.jpg"
+    }
+  },
+  {
+    "name": "傅闻",
+    "characterType": "时尚",
+    "file": "fuWenSheet.jpg",
+    "hash": "4f5c3cdb4bde060eda2621de39b83560bff8c2b3d3f4470e1508ccc462f62287",
+    "description": "36 岁，188 cm，摄影师。长椭圆脸、眉尾略低、浅胡茬、及耳黑卷发。焦糖色麂皮夹克、米白罗纹上衣、深棕长裤、棕色切尔西靴。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "中年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "及耳黑卷发",
+        "makeup": "自然半哑光肤质",
+        "costume": "焦糖色麂皮夹克、米白罗纹上衣、深棕长裤、棕色切尔西靴"
+      },
+      "characterDirection": {
+        "behavior": "身体微侧，安静凝视"
+      }
+    },
+    "invariants": [
+      "长椭圆脸、眉尾略低、浅胡茬、及耳黑卷发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 392041,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "36dcd2f8bf1ff198baed5a7652e2a25e5e40aa7d2c5098d148f8e0de494f9f5c",
+      "file": "fuWen.jpg"
+    }
+  },
+  {
+    "name": "池屿",
+    "characterType": "时尚",
+    "file": "chiYuSheet.jpg",
+    "hash": "0027107605d0c3aedda99f820cacaf1dea991950301dd656b4aeaa8258480ad6",
+    "description": "24 岁，185 cm，工业设计师。柔和短脸、宽眼距、圆鼻尖、亚麻棕色碎短发。鼠尾草绿短款羊毛开衫、白色背心、炭灰褶裥长裤、米色帆布鞋。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "亚麻棕色碎短发",
+        "makeup": "自然半哑光肤质",
+        "costume": "鼠尾草绿短款羊毛开衫、白色背心、炭灰褶裥长裤、米色帆布鞋"
+      },
+      "characterDirection": {
+        "behavior": "双手自然下垂，轻轻偏头"
+      }
+    },
+    "invariants": [
+      "柔和短脸、宽眼距、圆鼻尖、亚麻棕色碎短发。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 385236,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "91c2399ab2dfd5c70f4d791a0895c60a5e2d04e87551dbfa4014f8fb1c17ae92",
+      "file": "chiYu.jpg"
+    }
+  },
+  {
+    "name": "严洲",
+    "characterType": "时尚",
+    "file": "yanZhouSheet.jpg",
+    "hash": "c51ab8182bcc15701280b763cb8dfcbeeaf402ca92531a7148c2bd77b56a995e",
+    "description": "38 岁，191 cm，乐团指挥。高颧骨、窄眼、眉峰锋利、黑发夹银灰鬓角向后梳。炭黑长大衣、暗莓色高领、黑色直筒西裤、黑色皮靴。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "中年"
+      },
+      "fourView": true,
+      "styling": {
+        "hair": "黑发夹银灰鬓角向后梳",
+        "makeup": "自然半哑光肤质",
+        "costume": "炭黑长大衣、暗莓色高领、黑色直筒西裤、黑色皮靴"
+      },
+      "characterDirection": {
+        "behavior": "站姿沉稳，手臂自然放松"
+      }
+    },
+    "invariants": [
+      "高颧骨、窄眼、眉峰锋利、黑发夹银灰鬓角向后梳。",
+      "保持高挑身形与原定妆照的五官比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、姿态和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔或改变年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 332437,
+    "width": 1672,
+    "height": 941,
+    "previous": {
+      "hash": "d26506aaabd1620696acd4dd0cce4e91779c0235ac5472405387832e751cfa41",
+      "file": "yanZhou.jpg"
+    }
+  },
+  {
+    "name": "白砾",
+    "characterType": "露脸机甲",
+    "file": "baiLiSheet.jpg",
+    "hash": "8512f4c42641d50487a0b2661208b28989a2aa0a0ea2176b26aa89cf13a22b0c",
+    "description": "极地测绘机甲。31岁，瘦长脸、淡眉、深眼窝、短黑发，象牙白哑光陶瓷壳、冷灰软关节、紧凑背部测绘模组，高腿细长。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "31岁，瘦长脸、淡眉、深眼窝、短黑发，象牙白哑光陶瓷壳、冷灰软关节、紧凑背部测绘模组，高腿细长"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "31岁，瘦长脸、淡眉、深眼窝、短黑发，象牙白哑光陶瓷壳、冷灰软关节、紧凑背部测绘模组，高腿细长。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 356942,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "青汐",
+    "characterType": "露脸机甲",
+    "file": "qingXiSheet.jpg",
+    "hash": "bee47dbb47e83d9796784e1b691f179c85675bf1fca6d2774834138ae4bcc10a",
+    "description": "港湾巡检机甲。28岁，心形脸、窄双眼皮、低扎黑辫，釉蓝弧形外壳，灰白密封关节，橙色腰部浮力环与背部双圆筒。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "28岁，心形脸、窄双眼皮、低扎黑辫，釉蓝弧形外壳，灰白密封关节，橙色腰部浮力环与背部双圆筒"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "28岁，心形脸、窄双眼皮、低扎黑辫，釉蓝弧形外壳，灰白密封关节，橙色腰部浮力环与背部双圆筒。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 430679,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "岩脊",
+    "characterType": "露脸机甲",
+    "file": "yanJiSheet.jpg",
+    "hash": "56fc78a08bb104acbb642b0a5b2480d8786a670efe052e2099ddb519f9d2acd2",
+    "description": "高山搜救机甲。36岁，方下颌、断眉、短胡茬、圆寸，炭灰大块护板、橙红肩壳，宽肩粗腿，背负封闭式救援背囊。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "36岁，方下颌、断眉、短胡茬、圆寸，炭灰大块护板、橙红肩壳，宽肩粗腿，背负封闭式救援背囊"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "中年"
+      }
+    },
+    "invariants": [
+      "36岁，方下颌、断眉、短胡茬、圆寸，炭灰大块护板、橙红肩壳，宽肩粗腿，背负封闭式救援背囊。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 459328,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "月栖",
+    "characterType": "露脸机甲",
+    "file": "yueQiSheet.jpg",
+    "hash": "42cc1f2a762d7875ce97ae70833f9c5e4b0386e41193c5aa8e6e5fa73fd9caac",
+    "description": "太空舱外检修机甲。27岁，小方脸、宽眼距、浅雀斑、栗色短发，珍珠银与暗紫装甲、踝部圆形保护环、背部单扁圆模块。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "27岁，小方脸、宽眼距、浅雀斑、栗色短发，珍珠银与暗紫装甲、踝部圆形保护环、背部单扁圆模块"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "27岁，小方脸、宽眼距、浅雀斑、栗色短发，珍珠银与暗紫装甲、踝部圆形保护环、背部单扁圆模块。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 444134,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "苔原",
+    "characterType": "露脸机甲",
+    "file": "taiYuanSheet.jpg",
+    "hash": "32fe44b4d6f479ffb6dd0c4ab36960af979996f1579c3fe59cb7e39f4e4c9edc",
+    "description": "林地生态监测机甲。39岁，深棕肤色、短密卷发、宽颧骨、神情微含笑，苔绿弧形护甲配铜色关节、背部矩形传感板。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "39岁，深棕肤色、短密卷发、宽颧骨、神情微含笑，苔绿弧形护甲配铜色关节、背部矩形传感板"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "中年"
+      }
+    },
+    "invariants": [
+      "39岁，深棕肤色、短密卷发、宽颧骨、神情微含笑，苔绿弧形护甲配铜色关节、背部矩形传感板。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 451154,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "沈砚秋",
+    "characterType": "古装",
+    "file": "shenYanQiuSheet.jpg",
+    "hash": "dbb51bac9e5e8f45293c7491c7f549203263f4375dda6b6ef4cabf137da840aa",
+    "description": "宋风书院先生。东亚成年男性34岁高挑文雅，长脸窄眼、略垂眼尾、微须，青灰交领长衫、米白内领、深色幞头、黑布鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚成年男性34岁高挑文雅，长脸窄眼、略垂眼尾、微须，青灰交领长衫、米白内领、深色幞头、黑布鞋"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚成年男性34岁高挑文雅，长脸窄眼、略垂眼尾、微须，青灰交领长衫、米白内领、深色幞头、黑布鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 392598,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "顾青蘅",
+    "characterType": "古装",
+    "file": "guQingHengSheet.jpg",
+    "hash": "5f916f53540fc9ccf40647acbf99b2f78e6fba8e9144c236d9e623825a0a076a",
+    "description": "明风香铺掌柜。东亚成年女性30岁高挑明丽，鹅蛋脸、平直眉、低盘发配单根银簪，石榴红立领长袄、墨绿马面裙、黑色绣鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚成年女性30岁高挑明丽，鹅蛋脸、平直眉、低盘发配单根银簪，石榴红立领长袄、墨绿马面裙、黑色绣鞋"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚成年女性30岁高挑明丽，鹅蛋脸、平直眉、低盘发配单根银簪，石榴红立领长袄、墨绿马面裙、黑色绣鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 447799,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "陆景行",
+    "characterType": "古装",
+    "file": "luJingXingSheet.jpg",
+    "hash": "0ac8c5ddc8a696c7d9cd446b27d2ef89c777c5a0697a043b95c568893d857ae6",
+    "description": "明风驿路行商。东亚成年男性29岁高挑俊朗，方下颌、稍疏浓眉、鼻梁明晰，黑束发巾、栗棕对襟罩衫、靛蓝长袍、软底短靴。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚成年男性29岁高挑俊朗，方下颌、稍疏浓眉、鼻梁明晰，黑束发巾、栗棕对襟罩衫、靛蓝长袍、软底短靴"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚成年男性29岁高挑俊朗，方下颌、稍疏浓眉、鼻梁明晰，黑束发巾、栗棕对襟罩衫、靛蓝长袍、软底短靴。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 413150,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "许疏桐",
+    "characterType": "古装",
+    "file": "xuShuTongSheet.jpg",
+    "hash": "a31776e742e4772108e78c4bc44f32ca4528b9bec123a9e1213a4b02f0d87fe9",
+    "description": "宋风制瓷匠人。东亚成年女性26岁高挑秀气，圆中带方的脸、杏眼、鼻梁淡雀斑，束发蓝布巾，湖蓝窄袖短褙子、麦色围裙、深蓝长裙和布鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚成年女性26岁高挑秀气，圆中带方的脸、杏眼、鼻梁淡雀斑，束发蓝布巾，湖蓝窄袖短褙子、麦色围裙、深蓝长裙和布鞋"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚成年女性26岁高挑秀气，圆中带方的脸、杏眼、鼻梁淡雀斑，束发蓝布巾，湖蓝窄袖短褙子、麦色围裙、深蓝长裙和布鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 414264,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "温照月",
+    "characterType": "古装",
+    "file": "wenZhaoYueSheet.jpg",
+    "hash": "15cb781b7c251eede7c223071fcf9e9c70e57187d4df6607c7be28127cb94a49",
+    "description": "唐风乐师。东亚成年女性28岁高挑艳丽，菱形脸、圆眼、饱满唇、松高髻和小金梳，杏黄短襦、绛紫齐胸长裙、雾青轻披帛、浅金绣鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚成年女性28岁高挑艳丽，菱形脸、圆眼、饱满唇、松高髻和小金梳，杏黄短襦、绛紫齐胸长裙、雾青轻披帛、浅金绣鞋"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚成年女性28岁高挑艳丽，菱形脸、圆眼、饱满唇、松高髻和小金梳，杏黄短襦、绛紫齐胸长裙、雾青轻披帛、浅金绣鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 437819,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "江曜",
+    "characterType": "商业广告",
+    "file": "jiangYaoSheet.jpg",
+    "hash": "4f46d995119d8236d7ce8eaf0bd96209468bea871ceb8876363e09ec6faf83a4",
+    "description": "运动广告。高挑短寸短跑模特，温棕肤色、方下颌、下唇饱满，钴蓝尼龙夹克、炭灰跑步长裤、白蓝跑鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "高挑短寸短跑模特，温棕肤色、方下颌、下唇饱满，钴蓝尼龙夹克、炭灰跑步长裤、白蓝跑鞋"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "高挑短寸短跑模特，温棕肤色、方下颌、下唇饱满，钴蓝尼龙夹克、炭灰跑步长裤、白蓝跑鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 398246,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "林玻",
+    "characterType": "商业广告",
+    "file": "linBoSheet.jpg",
+    "hash": "c317c8e27239aecaade720ab6219625168231fe4601c740d338efed7d464482a",
+    "description": "护肤广告。深棕皮肤、长椭圆脸、宽眼距、虹膜深褐，细辫收高髻，奶白罗纹无袖连衣长裙配细带鞋，真实未磨皮肤质。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "深棕皮肤、长椭圆脸、宽眼距、虹膜深褐，细辫收高髻，奶白罗纹无袖连衣长裙配细带鞋，真实未磨皮肤质"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "深棕皮肤、长椭圆脸、宽眼距、虹膜深褐，细辫收高髻，奶白罗纹无袖连衣长裙配细带鞋，真实未磨皮肤质。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 374568,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "穆言",
+    "characterType": "商业广告",
+    "file": "muYanSheet.jpg",
+    "hash": "535aae5e75911c543debb6be077a1713dbcb1ea55c79233c60a0f469952e8485",
+    "description": "腕表广告。38岁，高挑清瘦、中东北非面貌、高鼻梁、短卷发夹灰、干净短胡须，烟灰西装、白立领衬衣、无品牌钢表。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "38岁，高挑清瘦、中东北非面貌、高鼻梁、短卷发夹灰、干净短胡须，烟灰西装、白立领衬衣、无品牌钢表"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "中年"
+      }
+    },
+    "invariants": [
+      "38岁，高挑清瘦、中东北非面貌、高鼻梁、短卷发夹灰、干净短胡须，烟灰西装、白立领衬衣、无品牌钢表。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 412920,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "顾漪",
+    "characterType": "商业广告",
+    "file": "guYiSheet.jpg",
+    "hash": "484be88c5ffccbcbb4b74f8fc987c5c2dc9d5a3c6a47dd53d2bc60e991920a13",
+    "description": "香氛广告。东亚菱形脸、细眼、茶棕短直发、左颧淡痣，高挑，暗莓色丝绒长裙、黑色细跟靴。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚菱形脸、细眼、茶棕短直发、左颧淡痣，高挑，暗莓色丝绒长裙、黑色细跟靴"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚菱形脸、细眼、茶棕短直发、左颧淡痣，高挑，暗莓色丝绒长裙、黑色细跟靴。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 319314,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "夏承",
+    "characterType": "商业广告",
+    "file": "xiaChengSheet.jpg",
+    "hash": "01428ec3a709003bc28370d12b732adf00210e7feecf1bedcba55afbcab4ae17",
+    "description": "城市出行广告。宽额圆眼、波浪短发、薄框眼镜，米黄短风衣、黑白条纹针织衫、深绿直筒裤、麂皮鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "宽额圆眼、波浪短发、薄框眼镜，米黄短风衣、黑白条纹针织衫、深绿直筒裤、麂皮鞋"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "宽额圆眼、波浪短发、薄框眼镜，米黄短风衣、黑白条纹针织衫、深绿直筒裤、麂皮鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 402343,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "季鹿",
+    "characterType": "MV",
+    "file": "jiLuSheet.jpg",
+    "hash": "088f4a4f02d2b584e49ac5d7de4658a47896c4fa43219d43b6dc156edec1aaf2",
+    "description": "独立流行 MV。东亚圆脸、上扬眼角、黑色齐耳短发含一缕暖橙，银色短羽绒夹克、石墨色宽松工装裤、厚底鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚圆脸、上扬眼角、黑色齐耳短发含一缕暖橙，银色短羽绒夹克、石墨色宽松工装裤、厚底鞋"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚圆脸、上扬眼角、黑色齐耳短发含一缕暖橙，银色短羽绒夹克、石墨色宽松工装裤、厚底鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 443611,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "罗弦",
+    "characterType": "MV",
+    "file": "luoXianSheet.jpg",
+    "hash": "e718c40546206a1d2786449c076baf26654c691900c246b1acc70100181d0cf0",
+    "description": "摇滚 MV。拉丁裔男歌手，窄脸、左边眉缺、凌乱及肩黑卷发，高挑，车厘子红做旧皮夹克、黑牛仔裤、切尔西靴。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "拉丁裔男歌手，窄脸、左边眉缺、凌乱及肩黑卷发，高挑，车厘子红做旧皮夹克、黑牛仔裤、切尔西靴"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "拉丁裔男歌手，窄脸、左边眉缺、凌乱及肩黑卷发，高挑，车厘子红做旧皮夹克、黑牛仔裤、切尔西靴。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 483126,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "温荻",
+    "characterType": "MV",
+    "file": "wenDiSheet.jpg",
+    "hash": "1883f9305917175afb86adacff8e59e67a811c8a4b795bddd55483b725c5f8e9",
+    "description": "电子音乐 MV。东亚长脸、浓眉、琥珀棕眼睛，平直齐眉刘海及长高马尾，高挑，孔雀蓝结构感短外套、黑短裙、灰紫长靴。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "东亚长脸、浓眉、琥珀棕眼睛，平直齐眉刘海及长高马尾，高挑，孔雀蓝结构感短外套、黑短裙、灰紫长靴"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "东亚长脸、浓眉、琥珀棕眼睛，平直齐眉刘海及长高马尾，高挑，孔雀蓝结构感短外套、黑短裙、灰紫长靴。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 397729,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "程朗",
+    "characterType": "MV",
+    "file": "chengLangSheet.jpg",
+    "hash": "b5ff63a1ac69d6a13436c74a9b259ad6ac9fa788bcb1d9b1e446576ea9569764",
+    "description": "灵魂乐 MV。棕肤黑人男歌手，宽脸、短卷发、细胡须，高大宽肩，赤陶色大翻领夹克、浅色喇叭裤、深棕皮鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "棕肤黑人男歌手，宽脸、短卷发、细胡须，高大宽肩，赤陶色大翻领夹克、浅色喇叭裤、深棕皮鞋"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "棕肤黑人男歌手，宽脸、短卷发、细胡须，高大宽肩，赤陶色大翻领夹克、浅色喇叭裤、深棕皮鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 461787,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "伊芙",
+    "characterType": "MV",
+    "file": "yiFuSheet.jpg",
+    "hash": "0dabde94a5c24a9ee47e46595fdbd546ef73133e52dae5c13718807132e56a8c",
+    "description": "爵士 MV。淡肤有雀斑、中长金棕复古波浪发、上唇弓分明，高挑，墨绿双排扣丝绒裤装、金色小耳圈、黑尖头鞋。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "淡肤有雀斑、中长金棕复古波浪发、上唇弓分明，高挑，墨绿双排扣丝绒裤装、金色小耳圈、黑尖头鞋"
+      },
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "淡肤有雀斑、中长金棕复古波浪发、上唇弓分明，高挑，墨绿双排扣丝绒裤装、金色小耳圈、黑尖头鞋。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 367103,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "栗壳",
+    "characterType": "CG动画",
+    "file": "liKeSheet.jpg",
+    "hash": "446f5a919cb65ca58918882033b5104ad3776473645e51e983b3803065832136",
+    "description": "CG 动画 · 红熊猫快递员。电影级风格化CG，暖栗色短绒、奶白眉斑、大尾巴三道环、单肩芥黄投递包。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "电影级风格化CG，暖栗色短绒、奶白眉斑、大尾巴三道环、单肩芥黄投递包"
+      }
+    },
+    "invariants": [
+      "电影级风格化CG，暖栗色短绒、奶白眉斑、大尾巴三道环、单肩芥黄投递包。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 480297,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "滴答",
+    "characterType": "CG动画",
+    "file": "diDaSheet.jpg",
+    "hash": "318ba298fa5956ea51c34296ccb2be5a09ee08c82d914ff2d641e1e29fea5ed5",
+    "description": "CG 动画 · 小型桌面机器人。柠檬黄圆柱金属壳、黑色椭圆显示面与两粒灯眼、短弹簧腿、头顶深灰双环发条钥匙。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "柠檬黄圆柱金属壳、黑色椭圆显示面与两粒灯眼、短弹簧腿、头顶深灰双环发条钥匙"
+      }
+    },
+    "invariants": [
+      "柠檬黄圆柱金属壳、黑色椭圆显示面与两粒灯眼、短弹簧腿、头顶深灰双环发条钥匙。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 368980,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "雾翎",
+    "characterType": "CG动画",
+    "file": "wuLingSheet.jpg",
+    "hash": "d80f9fd468c537744084b9ede669e7ed47ee73e614c2e09254a0d3f9899ac086",
+    "description": "CG 动画 · 鸟类导航员。折纸般的蓝灰冠羽、奶白胸毛、珊瑚足、半透明护目镜推在额上、背部短旅行包。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "折纸般的蓝灰冠羽、奶白胸毛、珊瑚足、半透明护目镜推在额上、背部短旅行包"
+      }
+    },
+    "invariants": [
+      "折纸般的蓝灰冠羽、奶白胸毛、珊瑚足、半透明护目镜推在额上、背部短旅行包。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 402535,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "泡芙",
+    "characterType": "CG动画",
+    "file": "paoFuSheet.jpg",
+    "hash": "97197c014b7b985e1d0fee69b9524092bafa3f881a98bed9fd425e2457cf31e2",
+    "description": "CG 动画 · 透明果冻生物。薄荷绿半透明弹性生物、有五瓣轮廓、内核杏黄、两眼居上、四个短小圆足。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "薄荷绿半透明弹性生物、有五瓣轮廓、内核杏黄、两眼居上、四个短小圆足"
+      }
+    },
+    "invariants": [
+      "薄荷绿半透明弹性生物、有五瓣轮廓、内核杏黄、两眼居上、四个短小圆足。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 211120,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "小垣",
+    "characterType": "CG动画",
+    "file": "xiaoYuanSheet.jpg",
+    "hash": "e03d1bd3a15d1cef2c976cb6964fe46b3bd1b890e50b7f58b168cb2c08f53a82",
+    "description": "CG 动画 · 石头花园管理员。多孔灰褐岩石、椭圆脸两枚黑石眼、头顶三根嫩芽、胸前一点苔藓、低矮长手。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "多孔灰褐岩石、椭圆脸两枚黑石眼、头顶三根嫩芽、胸前一点苔藓、低矮长手"
+      }
+    },
+    "invariants": [
+      "多孔灰褐岩石、椭圆脸两枚黑石眼、头顶三根嫩芽、胸前一点苔藓、低矮长手。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 484531,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "鹭灯",
+    "characterType": "CG动画",
+    "file": "luDengSheet.jpg",
+    "hash": "6366cf03b8dd883045c26d879cc6c50800eabc9a7acb7be7449e5be3c6ca5f61",
+    "description": "CG 动画 · 灯笼精灵。暖红灯笼形体、可见竹肋骨架、米色宣纸、不透明脸部黑豆眼、球形小手、短脚，顶部结绳。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "暖红灯笼形体、可见竹肋骨架、米色宣纸、不透明脸部黑豆眼、球形小手、短脚，顶部结绳"
+      }
+    },
+    "invariants": [
+      "暖红灯笼形体、可见竹肋骨架、米色宣纸、不透明脸部黑豆眼、球形小手、短脚，顶部结绳。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 416794,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "云斑",
+    "characterType": "CG动画",
+    "file": "yunBanSheet.jpg",
+    "hash": "27fbbb3da479b61eb2e3ba06e87ab2f7a8eec4578e5bb57234bfd94580bd623f",
+    "description": "CG 动画 · 海豹点心师。电影级风格化CG的灰蓝胡须海豹，梨形身体、奶白腹部、淡粉帽和围裙，短鳍肢。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "电影级风格化CG的灰蓝胡须海豹，梨形身体、奶白腹部、淡粉帽和围裙，短鳍肢"
+      }
+    },
+    "invariants": [
+      "电影级风格化CG的灰蓝胡须海豹，梨形身体、奶白腹部、淡粉帽和围裙，短鳍肢。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 427972,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "玉米粒",
+    "characterType": "CG动画",
+    "file": "yuMiLiSheet.jpg",
+    "hash": "565a97b978c75d56fb5b71884178f783ff673d38e3ea0dafc1fc7445a9412a0b",
+    "description": "CG 动画 · 微型月球车角色。奶油黄四轮矮底盘、前脸圆眼双镜头、单根弯曲天线、珊瑚红后备盒、灰橡胶胎。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "奶油黄四轮矮底盘、前脸圆眼双镜头、单根弯曲天线、珊瑚红后备盒、灰橡胶胎"
+      }
+    },
+    "invariants": [
+      "奶油黄四轮矮底盘、前脸圆眼双镜头、单根弯曲天线、珊瑚红后备盒、灰橡胶胎。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 328824,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "苗芽",
+    "characterType": "CG动画",
+    "file": "miaoYaSheet.jpg",
+    "hash": "e87c4ed65ec08dae2559a2dd7e9d29ba8a1419720a1508346c44cc99032f7495",
+    "description": "CG 动画 · 移动植物精灵。灰紫陶盆形身体、三根短根腿、两片宽阔绿叶构成双耳、根茎表面点状雀斑、有面部。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "灰紫陶盆形身体、三根短根腿、两片宽阔绿叶构成双耳、根茎表面点状雀斑、有面部"
+      }
+    },
+    "invariants": [
+      "灰紫陶盆形身体、三根短根腿、两片宽阔绿叶构成双耳、根茎表面点状雀斑、有面部。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 370805,
+    "width": 1672,
+    "height": 941
+  },
+  {
+    "name": "阿索",
+    "characterType": "CG动画",
+    "file": "aSuoSheet.jpg",
+    "hash": "e3af1009e8114e397b084ad6449c390ca15ce3d1cefcbf0d12e75940a7b127cb",
+    "description": "CG 动画 · 风格化人类船匠。成年棕肤男子，方下巴微翘鼻、蓬松黑眉、蓝灰短卷发、粗针织蓝衫、赭棕工装裤和靴子，夸张宽肩大手。",
+    "attributes": {
+      "fourView": true,
+      "styling": {
+        "costume": "成年棕肤男子，方下巴微翘鼻、蓬松黑眉、蓝灰短卷发、粗针织蓝衫、赭棕工装裤和靴子，夸张宽肩大手"
+      },
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      }
+    },
+    "invariants": [
+      "成年棕肤男子，方下巴微翘鼻、蓬松黑眉、蓝灰短卷发、粗针织蓝衫、赭棕工装裤和靴子，夸张宽肩大手。",
+      "延续定妆图中的身份、体形、色彩与造型。"
+    ],
+    "allowedVariations": [
+      "根据场次调整姿态、表情、灯光及环境。"
+    ],
+    "forbiddenChanges": [
+      "更换角色身份或改写主要造型。"
+    ],
+    "mime": "image/jpeg",
+    "size": 517442,
+    "width": 1672,
+    "height": 941
   }
 ]

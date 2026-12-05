@@ -1,13 +1,15 @@
 import { z } from "zod";
+import { libraryCharacterTypes } from "@toonflow/tool-media-generation/characterCasting";
 import { run, tx, audit, type Scope, type Row } from "../db.ts";
 import { bad, conflict, notFound } from "../util.ts";
 import { assetInput, castingSchema, personaTagSchema, type PersonaTags } from "./schema.ts";
 import { createAsset, approveAsset, event } from "./assets.ts";
 import { mediaView, saveMedia, sniff, storage } from "../storage.ts";
-import { ensureCharacterPresets } from "./characterPresets.ts";
+import { characterPresetTypes, ensureCharacterPresets } from "./characterPresets.ts";
 
 export const librarySearchSchema = z.object({
   libraryScope: z.enum(["public", "personal"]).optional(),
+  characterType: z.enum(libraryCharacterTypes).optional(),
   type: assetInput.shape.type.optional(), tags: personaTagSchema.optional(),
   gender: castingSchema.shape.gender.or(z.literal("未标注")), ageGroup: castingSchema.shape.ageGroup.or(z.literal("未标注")),
   q: z.string().trim().max(120).optional(), favorite: z.boolean().optional(),
@@ -100,18 +102,22 @@ export function searchLibrary(s: Scope, input: unknown = {}) {
   const query = parsed.data;
   if (!query.type || query.type === "Character") ensureCharacterPresets(s);
   const wanted = Object.entries(query.tags ?? {}).filter(([, value]) => value);
-  return s.list("library_assets", {}, "reuse_count DESC, created_at DESC").filter(entry => {
+  return s.list("library_assets", {}, "reuse_count DESC, created_at DESC").map(entry => {
+    const characterType = entry.ownerId === null && entry.type === "Character" && !entry.sourceAssetId ? characterPresetTypes.get(entry.name) : undefined;
+    return { entry, characterType };
+  }).filter(({ entry, characterType }) => {
     return (!query.libraryScope || (entry.ownerId === null ? "public" : "personal") === query.libraryScope)
       && (!query.type || entry.type === query.type) && (!query.excludeName || entry.name !== query.excludeName)
+      && (!query.characterType || characterType === query.characterType)
       && (query.favorite === undefined || Boolean(entry.favorite) === query.favorite)
       && (!query.gender || entry.type === "Character" && (entry.attributes?.casting?.gender ?? "未标注") === query.gender)
       && (!query.ageGroup || entry.type === "Character" && (entry.attributes?.casting?.ageGroup ?? "未标注") === query.ageGroup)
       && (!query.q || `${entry.name} ${entry.description ?? ""}`.toLocaleLowerCase().includes(query.q.toLocaleLowerCase()))
       && wanted.every(([axis, value]) => entry.personaTags?.[axis] === value);
-  }).slice(0, query.limit).map(entry => ({
+  }).slice(0, query.limit).map(({ entry, characterType }) => ({
     id: entry.id, name: entry.name, type: entry.type, personaTags: entry.personaTags ?? {}, favorite: Boolean(entry.favorite),
     reuseCount: entry.reuseCount, sourceAssetId: entry.sourceAssetId, sourceVersion: entry.sourceVersion, authoritativeReference: entry.authoritativeReference,
-    description: entry.description, invariants: entry.invariants ?? [], attributes: reusableAttributes(entry.attributes),
+    description: entry.description, characterType, invariants: entry.invariants ?? [], attributes: reusableAttributes(entry.attributes),
     media: entry.authoritativeReference ? mediaView(s.get("media", entry.authoritativeReference)) : null,
     images: [...new Set([entry.authoritativeReference, ...(entry.referenceSnapshots ?? (entry.references ?? []).map((id: string) => s.get("refs", id)).filter(Boolean)).map((ref: Row) => ref.mediaId)])].filter(Boolean).map(id => s.get("media", id)).filter(media => media?.mime.startsWith("image/")).map(media => mediaView(media)), createdAt: entry.createdAt,
   }));

@@ -1,4 +1,6 @@
 export const castingGenders = ["男", "女"] as const;
+export const libraryCharacterTypes = ["时尚", "露脸机甲", "古装", "商业广告", "MV", "CG动画"] as const;
+export type LibraryCharacterType = typeof libraryCharacterTypes[number];
 export const castingAgeGroups = ["儿童", "少年", "青年", "中年", "老年"] as const;
 export const castingAgeRanges = {
   儿童: "0–12 岁",
