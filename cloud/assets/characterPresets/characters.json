@@ -1877,5 +1877,245 @@
     "size": 424769,
     "width": 1672,
     "height": 941
+  },
+  {
+    "name": "沈仪",
+    "characterType": "时尚",
+    "file": "shenYi.jpg",
+    "hash": "75ebd32c69f774022c197d43991461338eb160b2154648c27e445b23e712f305",
+    "description": "青年选角 · 女 1 号。低髻，眉眼舒展，神态端庄。象牙白衬衫。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "象牙白衬衫"
+      }
+    },
+    "invariants": [
+      "低髻，眉眼舒展，神态端庄。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 32850,
+    "width": 378,
+    "height": 506
+  },
+  {
+    "name": "叶舒",
+    "characterType": "时尚",
+    "file": "yeShu.jpg",
+    "hash": "d50a9ca773f7590730104d9f77b21a9199af1fc984151e9796768f6aa4774adc",
+    "description": "青年选角 · 女 2 号。齐肩侧分发，浅笑带酒窝。浅蓝衬衫。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "浅蓝衬衫"
+      }
+    },
+    "invariants": [
+      "齐肩侧分发，浅笑带酒窝。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 38813,
+    "width": 378,
+    "height": 506
+  },
+  {
+    "name": "顾澈",
+    "characterType": "时尚",
+    "file": "guChe.jpg",
+    "hash": "bc1846194f29ad008ec3f56d6491eda89b5a9a252a07dbd81dadd933bdef34f9",
+    "description": "青年选角 · 女 3 号。中分黑发，浓眉深目，气质清冷。炭灰衬衫。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "炭灰衬衫"
+      }
+    },
+    "invariants": [
+      "中分黑发，浓眉深目，气质清冷。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 31671,
+    "width": 376,
+    "height": 506
+  },
+  {
+    "name": "江岑",
+    "characterType": "时尚",
+    "file": "jiangCen.jpg",
+    "hash": "a2f480ea651b87b8ff80ccdfed7758b3a61b1e718fe7c1a9977a055370beed4f",
+    "description": "青年选角 · 女 4 号。短发厚唇，下颌清晰，目光沉着。米白立领衫。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "米白立领衫"
+      }
+    },
+    "invariants": [
+      "短发厚唇，下颌清晰，目光沉着。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 32922,
+    "width": 378,
+    "height": 506
+  },
+  {
+    "name": "夏朗",
+    "characterType": "时尚",
+    "file": "xiaLang.jpg",
+    "hash": "c1ba18292bbb9a47dab750e9259e9d61aaa11ca99c50f365edcefcecd557c22d",
+    "description": "青年选角 · 女 7 号。利落碎短发，眉眼明亮，露齿笑时很有英气。白色衬衫。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "白色衬衫"
+      }
+    },
+    "invariants": [
+      "利落碎短发，眉眼明亮，露齿笑时很有英气。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 33224,
+    "width": 376,
+    "height": 506
+  },
+  {
+    "name": "程越",
+    "characterType": "时尚",
+    "file": "chengYue.jpg",
+    "hash": "faeb21954cd170726b2b89ce6f2793904c88009b5b04fa87b634ac6d4b021538",
+    "description": "青年选角 · 男 4 号。头发向后梳，发际线有美人尖，一侧嘴角微挑。浅蓝针织翻领衫。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "浅蓝针织翻领衫"
+      }
+    },
+    "invariants": [
+      "头发向后梳，发际线有美人尖，一侧嘴角微挑。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 98859,
+    "width": 590,
+    "height": 887
+  },
+  {
+    "name": "陆衡",
+    "characterType": "时尚",
+    "file": "luHeng.jpg",
+    "hash": "13242cdd2d1b5991e666840729fb3f56f53514e0216fb27ca0c3143c6cd040de",
+    "description": "青年选角 · 男 5 号。浓直眉，方下颌，侧分短发，目光沉静。藏蓝西装配白衬衫。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "藏蓝西装配白衬衫"
+      }
+    },
+    "invariants": [
+      "浓直眉，方下颌，侧分短发，目光沉静。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 73626,
+    "width": 588,
+    "height": 887
+  },
+  {
+    "name": "方旭",
+    "characterType": "时尚",
+    "file": "fangXu.jpg",
+    "hash": "fe9787924d6b00cc8fe5e839fd311ec5987b0b9b7d9673431f431f2ff8e18feb",
+    "description": "青年选角 · 男 6 号。黑色碎发，单眼皮，笑时眼尾弯起，门牙略不齐。米白圆领上衣。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "fourView": false,
+      "styling": {
+        "costume": "米白圆领上衣"
+      }
+    },
+    "invariants": [
+      "黑色碎发，单眼皮，笑时眼尾弯起，门牙略不齐。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变既定年龄段。"
+    ],
+    "mime": "image/jpeg",
+    "size": 74287,
+    "width": 590,
+    "height": 887
   }
 ]
