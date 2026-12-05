@@ -1881,21 +1881,22 @@
   {
     "name": "沈仪",
     "characterType": "时尚",
-    "file": "shenYi.jpg",
-    "hash": "75ebd32c69f774022c197d43991461338eb160b2154648c27e445b23e712f305",
-    "description": "青年选角 · 女 1 号。低髻，眉眼舒展，神态端庄。象牙白衬衫。",
+    "file": "shenYiSheet.jpg",
+    "hash": "b7a642d2e6ec9fba8033ce54303571802c42398158dc867a4a676efcac82a552",
+    "description": "青年选角 · 女 1 号。低髻，眉眼舒展，神态端庄。身形高挑。象牙白垂褶中长连衣裙、细腰带和露跟鞋。",
     "attributes": {
       "casting": {
         "gender": "女",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "象牙白衬衫"
+        "costume": "象牙白垂褶中长连衣裙、细腰带和露跟鞋"
       }
     },
     "invariants": [
-      "低髻，眉眼舒展，神态端庄。"
+      "低髻，眉眼舒展，神态端庄。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -1904,28 +1905,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 32850,
-    "width": 378,
-    "height": 506
+    "size": 198151,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "75ebd32c69f774022c197d43991461338eb160b2154648c27e445b23e712f305",
+      "file": "shenYi.jpg"
+    }
   },
   {
     "name": "叶舒",
     "characterType": "时尚",
-    "file": "yeShu.jpg",
-    "hash": "d50a9ca773f7590730104d9f77b21a9199af1fc984151e9796768f6aa4774adc",
-    "description": "青年选角 · 女 2 号。齐肩侧分发，浅笑带酒窝。浅蓝衬衫。",
+    "file": "yeShuSheet.jpg",
+    "hash": "952963b4dcab360f7ba2f98f90ccc41cd5286811836e80b4e9651d47fc072d2e",
+    "description": "青年选角 · 女 2 号。齐肩侧分发，浅笑带酒窝。身形高挑。浅蓝束腰衬衫裙和藏蓝平底鞋。",
     "attributes": {
       "casting": {
         "gender": "女",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "浅蓝衬衫"
+        "costume": "浅蓝束腰衬衫裙和藏蓝平底鞋"
       }
     },
     "invariants": [
-      "齐肩侧分发，浅笑带酒窝。"
+      "齐肩侧分发，浅笑带酒窝。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -1934,28 +1940,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 38813,
-    "width": 378,
-    "height": 506
+    "size": 239661,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "d50a9ca773f7590730104d9f77b21a9199af1fc984151e9796768f6aa4774adc",
+      "file": "yeShu.jpg"
+    }
   },
   {
     "name": "顾澈",
     "characterType": "时尚",
-    "file": "guChe.jpg",
-    "hash": "bc1846194f29ad008ec3f56d6491eda89b5a9a252a07dbd81dadd933bdef34f9",
-    "description": "青年选角 · 女 3 号。中分黑发，浓眉深目，气质清冷。炭灰衬衫。",
+    "file": "guCheSheet.jpg",
+    "hash": "7be3b5f239f1095d3ababafb3aea90818993c92e6b0723f69dce29d8d58b06cd",
+    "description": "青年选角 · 女 3 号。中分黑发，浓眉深目，气质清冷。身形高挑。炭灰无袖直筒连衣裙和黑色尖头鞋。",
     "attributes": {
       "casting": {
         "gender": "女",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "炭灰衬衫"
+        "costume": "炭灰无袖直筒连衣裙和黑色尖头鞋"
       }
     },
     "invariants": [
-      "中分黑发，浓眉深目，气质清冷。"
+      "中分黑发，浓眉深目，气质清冷。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -1964,28 +1975,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 31671,
-    "width": 376,
-    "height": 506
+    "size": 179185,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "bc1846194f29ad008ec3f56d6491eda89b5a9a252a07dbd81dadd933bdef34f9",
+      "file": "guChe.jpg"
+    }
   },
   {
     "name": "江岑",
     "characterType": "时尚",
-    "file": "jiangCen.jpg",
-    "hash": "a2f480ea651b87b8ff80ccdfed7758b3a61b1e718fe7c1a9977a055370beed4f",
-    "description": "青年选角 · 女 4 号。短发厚唇，下颌清晰，目光沉着。米白立领衫。",
+    "file": "jiangCenSheet.jpg",
+    "hash": "836f64adb8e8b85cb766694aff0b2cc37f44786fa4eb9cb8c4bf298769fe8427",
+    "description": "青年选角 · 女 4 号。短发厚唇，下颌清晰，目光沉着。身形高挑。燕麦色针织上衣、铜棕百褶长裙和平底凉鞋。",
     "attributes": {
       "casting": {
         "gender": "女",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "米白立领衫"
+        "costume": "燕麦色针织上衣、铜棕百褶长裙和平底凉鞋"
       }
     },
     "invariants": [
-      "短发厚唇，下颌清晰，目光沉着。"
+      "短发厚唇，下颌清晰，目光沉着。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -1994,28 +2010,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 32922,
-    "width": 378,
-    "height": 506
+    "size": 293033,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "a2f480ea651b87b8ff80ccdfed7758b3a61b1e718fe7c1a9977a055370beed4f",
+      "file": "jiangCen.jpg"
+    }
   },
   {
     "name": "夏朗",
     "characterType": "时尚",
-    "file": "xiaLang.jpg",
-    "hash": "c1ba18292bbb9a47dab750e9259e9d61aaa11ca99c50f365edcefcecd557c22d",
-    "description": "青年选角 · 女 7 号。利落碎短发，眉眼明亮，露齿笑时很有英气。白色衬衫。",
+    "file": "xiaLangSheet.jpg",
+    "hash": "cb212d252cb1f8e2579ac02e8d529456c334d1dcd5394ad32646db2a49b4571b",
+    "description": "青年选角 · 女 7 号。利落碎短发，眉眼明亮，露齿笑时很有英气。身形高挑。白色无袖衬衫、靛蓝牛仔半裙和酒红玛丽珍鞋。",
     "attributes": {
       "casting": {
         "gender": "女",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "白色衬衫"
+        "costume": "白色无袖衬衫、靛蓝牛仔半裙和酒红玛丽珍鞋"
       }
     },
     "invariants": [
-      "利落碎短发，眉眼明亮，露齿笑时很有英气。"
+      "利落碎短发，眉眼明亮，露齿笑时很有英气。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -2024,28 +2045,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 33224,
-    "width": 376,
-    "height": 506
+    "size": 228255,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "c1ba18292bbb9a47dab750e9259e9d61aaa11ca99c50f365edcefcecd557c22d",
+      "file": "xiaLang.jpg"
+    }
   },
   {
     "name": "程越",
     "characterType": "时尚",
-    "file": "chengYue.jpg",
-    "hash": "faeb21954cd170726b2b89ce6f2793904c88009b5b04fa87b634ac6d4b021538",
-    "description": "青年选角 · 男 4 号。头发向后梳，发际线有美人尖，一侧嘴角微挑。浅蓝针织翻领衫。",
+    "file": "chengYueSheet.jpg",
+    "hash": "026821926f02df681de41ae3e7e5f5d5877e0c292770373d7cc367a713a19af8",
+    "description": "青年选角 · 男 4 号。头发向后梳，发际线有美人尖，一侧嘴角微挑。身形高挑。冰蓝针织翻领衫、深蓝休闲夹克、米白高腰褶裤和棕色乐福鞋。",
     "attributes": {
       "casting": {
         "gender": "男",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "浅蓝针织翻领衫"
+        "costume": "冰蓝针织翻领衫、深蓝休闲夹克、米白高腰褶裤和棕色乐福鞋"
       }
     },
     "invariants": [
-      "头发向后梳，发际线有美人尖，一侧嘴角微挑。"
+      "头发向后梳，发际线有美人尖，一侧嘴角微挑。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -2054,28 +2080,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 98859,
-    "width": 590,
-    "height": 887
+    "size": 245945,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "faeb21954cd170726b2b89ce6f2793904c88009b5b04fa87b634ac6d4b021538",
+      "file": "chengYue.jpg"
+    }
   },
   {
     "name": "陆衡",
     "characterType": "时尚",
-    "file": "luHeng.jpg",
-    "hash": "13242cdd2d1b5991e666840729fb3f56f53514e0216fb27ca0c3143c6cd040de",
-    "description": "青年选角 · 男 5 号。浓直眉，方下颌，侧分短发，目光沉静。藏蓝西装配白衬衫。",
+    "file": "luHengSheet.jpg",
+    "hash": "6f34c72eac5c1ed9db7203adc246af6cb8b8d5cac89e06ec9ca07503a59e0d5d",
+    "description": "青年选角 · 男 5 号。浓直眉，方下颌，侧分短发，目光沉静。身形高挑。午夜蓝双排扣套装、珍珠灰开领衬衫和黑色德比鞋。",
     "attributes": {
       "casting": {
         "gender": "男",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "藏蓝西装配白衬衫"
+        "costume": "午夜蓝双排扣套装、珍珠灰开领衬衫和黑色德比鞋"
       }
     },
     "invariants": [
-      "浓直眉，方下颌，侧分短发，目光沉静。"
+      "浓直眉，方下颌，侧分短发，目光沉静。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -2084,28 +2115,33 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 73626,
-    "width": 588,
-    "height": 887
+    "size": 160058,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "13242cdd2d1b5991e666840729fb3f56f53514e0216fb27ca0c3143c6cd040de",
+      "file": "luHeng.jpg"
+    }
   },
   {
     "name": "方旭",
     "characterType": "时尚",
-    "file": "fangXu.jpg",
-    "hash": "fe9787924d6b00cc8fe5e839fd311ec5987b0b9b7d9673431f431f2ff8e18feb",
-    "description": "青年选角 · 男 6 号。黑色碎发，单眼皮，笑时眼尾弯起，门牙略不齐。米白圆领上衣。",
+    "file": "fangXuSheet.jpg",
+    "hash": "f0ce3564943f18d2d9e87d2670216b96f18212cbb05d4abf3d108e29063328c9",
+    "description": "青年选角 · 男 6 号。黑色碎发，单眼皮，笑时眼尾弯起，门牙略不齐。身形高挑。象牙白拼边夹克、白色针织上衣、灰蓝褶裤和白色运动鞋。",
     "attributes": {
       "casting": {
         "gender": "男",
         "ageGroup": "青年"
       },
-      "fourView": false,
+      "fourView": true,
       "styling": {
-        "costume": "米白圆领上衣"
+        "costume": "象牙白拼边夹克、白色针织上衣、灰蓝褶裤和白色运动鞋"
       }
     },
     "invariants": [
-      "黑色碎发，单眼皮，笑时眼尾弯起，门牙略不齐。"
+      "黑色碎发，单眼皮，笑时眼尾弯起，门牙略不齐。",
+      "自然高挑的身形与修长的腿部比例。"
     ],
     "allowedVariations": [
       "按场次调整服装、表情与姿态。"
@@ -2114,8 +2150,198 @@
       "更换面孔或改变既定年龄段。"
     ],
     "mime": "image/jpeg",
-    "size": 74287,
-    "width": 590,
-    "height": 887
+    "size": 207209,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "fe9787924d6b00cc8fe5e839fd311ec5987b0b9b7d9673431f431f2ff8e18feb",
+      "file": "fangXu.jpg"
+    }
+  },
+  {
+    "name": "唐微",
+    "characterType": "时尚",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "淡玫瑰色方领及膝连衣裙和奶油色露跟鞋"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "波波头与齐刘海，微笑时目光警觉。",
+      "自然高挑的身形与修长的腿部比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变年龄段。"
+    ],
+    "description": "青年反派选角 · 1 号。波波头与齐刘海，微笑时目光警觉。身形高挑。淡玫瑰色方领及膝连衣裙和奶油色露跟鞋。",
+    "file": "tangWeiSheet.jpg",
+    "hash": "9a3ced16671dded379c5a09d50c7e73f6ed73989ccba01250617336b0c01dbe2",
+    "mime": "image/jpeg",
+    "size": 294098,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "秦宁",
+    "characterType": "时尚",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "鸽灰色立体折褶收腰中长连衣裙和黑色尖头平底鞋"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "低马尾，颏部微抬，垂眼审视。",
+      "自然高挑的身形与修长的腿部比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变年龄段。"
+    ],
+    "description": "青年反派选角 · 2 号。低马尾，颏部微抬，垂眼审视。身形高挑。鸽灰色立体折褶收腰中长连衣裙和黑色尖头平底鞋。",
+    "file": "qinNingSheet.jpg",
+    "hash": "07c9f0c548f5bbd3a40260c3c4c9e95e0281c808e797140e0355181ae14343f8",
+    "mime": "image/jpeg",
+    "size": 206126,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "叶真",
+    "characterType": "时尚",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "墨绿斜肩上衣、黑色缎面长裙和深色短靴"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "耳侧短卷发与银耳圈，侧目时下颌收紧。",
+      "自然高挑的身形与修长的腿部比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变年龄段。"
+    ],
+    "description": "青年反派选角 · 3 号。耳侧短卷发与银耳圈，侧目时下颌收紧。身形高挑。墨绿斜肩上衣、黑色缎面长裙和深色短靴。",
+    "file": "yeZhenSheet.jpg",
+    "hash": "a9f7e77b554aae50e8bec2278688c3d2c88964aefb7a6149f7586a755ead32ae",
+    "mime": "image/jpeg",
+    "size": 233439,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "赵牧",
+    "characterType": "时尚",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "驼色麂皮夹克、奶油色针织翻领衫、咖色褶裤和深色乐福鞋"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "宽脸、自然卷刘海，偏头微笑时显出酒窝。",
+      "自然高挑的身形与修长的腿部比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变年龄段。"
+    ],
+    "description": "青年反派选角 · 4 号。宽脸、自然卷刘海，偏头微笑时显出酒窝。身形高挑。驼色麂皮夹克、奶油色针织翻领衫、咖色褶裤和深色乐福鞋。",
+    "file": "zhaoMuSheet.jpg",
+    "hash": "ee87312bf96f2ce009affe60cfef924e76a4f4e0af51e32c9762ba11e9d27d01",
+    "mime": "image/jpeg",
+    "size": 255219,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "林策",
+    "characterType": "时尚",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "象牙白立领夹克、炭灰锥形长裤、黑色乐福鞋和无框眼镜"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "瘦长脸、中分发、无框眼镜，含笑审视。",
+      "自然高挑的身形与修长的腿部比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变年龄段。"
+    ],
+    "description": "青年反派选角 · 5 号。瘦长脸、中分发、无框眼镜，含笑审视。身形高挑。象牙白立领夹克、炭灰锥形长裤、黑色乐福鞋和无框眼镜。",
+    "file": "linCeSheet.jpg",
+    "hash": "017af7e1ec8bed7de0784298c4d5d4add76e30b6ff12b0aa43fe577384451fa8",
+    "mime": "image/jpeg",
+    "size": 184831,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "韩肃",
+    "characterType": "时尚",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "墨蓝机能夹克、石墨色针织衫、深蓝直筒裤和黑靴"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "利落短发，鼻梁清晰，低头抬眼直视。",
+      "自然高挑的身形与修长的腿部比例。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装、表情与姿态。"
+    ],
+    "forbiddenChanges": [
+      "更换面孔或改变年龄段。"
+    ],
+    "description": "青年反派选角 · 6 号。利落短发，鼻梁清晰，低头抬眼直视。身形高挑。墨蓝机能夹克、石墨色针织衫、深蓝直筒裤和黑靴。",
+    "file": "hanSuSheet.jpg",
+    "hash": "488c98a56fa201285e1ea6b647231667c01388259add8bc2a7bf03419080b92a",
+    "mime": "image/jpeg",
+    "size": 199672,
+    "width": 1536,
+    "height": 1024
   }
 ]
