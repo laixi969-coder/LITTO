@@ -2343,5 +2343,265 @@
     "size": 199672,
     "width": 1536,
     "height": 1024
+  },
+  {
+    "name": "林序",
+    "characterType": "时尚",
+    "description": "现代校园 · 建筑系学生。蓝衬衫、浅色夹克与速写簿。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "蓝衬衫、浅色夹克与速写簿"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆照中的五官比例和年龄感。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装与表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "linXuSheet.jpg",
+    "hash": "3370b829b7cd26b8a8f4caaba3b521c01697706139f30ae0c1f22643a82ab8c7",
+    "mime": "image/jpeg",
+    "size": 372621,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "86d3beb686c2301e56b2349004cd984306428a4d0199df3fedf8817a88e51d0b",
+      "file": "linXu.png"
+    }
+  },
+  {
+    "name": "周野",
+    "characterType": "时尚",
+    "description": "现代校园 · 田径队队员。拼色运动夹克与电子表。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "拼色运动夹克与电子表"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆照中的五官比例和年龄感。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装与表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "zhouYeSheet.jpg",
+    "hash": "cdcdcbfc41a8cb25474ae6271b6ef00064ab973814acd26ec9508cef43e8c32f",
+    "mime": "image/jpeg",
+    "size": 431993,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "3262e114134a5170582d5772f2701318f3664c6d623261ee6d019fc89b8d90a0",
+      "file": "zhouYe.png"
+    }
+  },
+  {
+    "name": "沈言",
+    "characterType": "时尚",
+    "description": "现代校园 · 文学社成员。松绿色针织开衫与帆布书袋。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "松绿色针织开衫与帆布书袋"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆照中的五官比例和年龄感。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装与表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "shenYanSheet.jpg",
+    "hash": "62ef63b5b4fab3d5a940a5d0c1503f1044410c48d0fd81fd4dc19e57fdcc846c",
+    "mime": "image/jpeg",
+    "size": 402125,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "553a774148d4364bba0ca28b64fb2677090b1e7b68f4750846782a0c3ce7cc60",
+      "file": "shenYan.png"
+    }
+  },
+  {
+    "name": "唐梨",
+    "characterType": "时尚",
+    "description": "现代校园 · 摄影社成员。果绿色外套与便携相机。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "果绿色外套与便携相机"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆照中的五官比例和年龄感。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装与表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "tangLiSheet.jpg",
+    "hash": "f492a043485a00f0ac0356002cf6dae7c45f7e53e095b06371b00064a317782b",
+    "mime": "image/jpeg",
+    "size": 453842,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "1385873286c0eed6796484447635057327846388101545d4b82978b314df68a0",
+      "file": "tangLi.png"
+    }
+  },
+  {
+    "name": "许澄",
+    "characterType": "时尚",
+    "description": "现代校园 · 辩论队成员。藏蓝西装、浅粉衬衫与文件夹。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "藏蓝西装、浅粉衬衫与文件夹"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆照中的五官比例和年龄感。"
+    ],
+    "allowedVariations": [
+      "按场次调整服装与表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "xuChengSheet.jpg",
+    "hash": "db8c27e91f0597a4e5ab0624ba9e337c9d23da6c02389c13787742838777d334",
+    "mime": "image/jpeg",
+    "size": 357805,
+    "width": 1536,
+    "height": 1024,
+    "previous": {
+      "hash": "2df60b2576e64a4b6980ef96d6bc2742aac824a831ec94c9f784b79142489c76",
+      "file": "xuCheng.png"
+    }
+  },
+  {
+    "name": "明朝管家小姐",
+    "characterType": "古装",
+    "description": "古装 · 明朝管家小姐。杏黄立领袄、石榴花云肩、红色马面裙、珍珠金簪和青绢账簿。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "杏黄立领袄、石榴花云肩、红色马面裙、珍珠金簪和青绢账簿"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆图中的面孔和体态。"
+    ],
+    "allowedVariations": [
+      "按场次调整造型和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "mingHousekeeperSheet.jpg",
+    "mime": "image/jpeg",
+    "hash": "e45c5819b43d8c84c6a7af47d23da05e8ce0e189fb702d1a50a20ee198dfc43d",
+    "size": 582240,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "红衣女侠",
+    "characterType": "古装",
+    "description": "古装 · 红衣女侠。朱红窄袖衣、乌金飞燕披肩、金冠高马尾与佩剑。",
+    "attributes": {
+      "casting": {
+        "gender": "女",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "朱红窄袖衣、乌金飞燕披肩、金冠高马尾与佩剑"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆图中的面孔和体态。"
+    ],
+    "allowedVariations": [
+      "按场次调整造型和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "crimsonSwordswomanSheet.jpg",
+    "mime": "image/jpeg",
+    "hash": "606b1c3ee3b8dafbcf67b413ea87a7e9746c1dc53dc2915245da350114617e53",
+    "size": 601798,
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "name": "青衣少侠",
+    "characterType": "古装",
+    "description": "古装 · 青衣少侠。月白竹纹纱袍、青瓷色交领、银冠飘带与佩剑。",
+    "attributes": {
+      "casting": {
+        "gender": "男",
+        "ageGroup": "青年"
+      },
+      "styling": {
+        "costume": "月白竹纹纱袍、青瓷色交领、银冠飘带与佩剑"
+      },
+      "fourView": true
+    },
+    "invariants": [
+      "沿用定妆图中的面孔和体态。"
+    ],
+    "allowedVariations": [
+      "按场次调整造型和表情。"
+    ],
+    "forbiddenChanges": [
+      "更换演员面孔。"
+    ],
+    "file": "jadeSwordsmanSheet.jpg",
+    "mime": "image/jpeg",
+    "hash": "80235188a7f26383944f077ebccc62a779d4ea68b43478a29f3f6f3dbe46ef20",
+    "size": 486060,
+    "width": 1536,
+    "height": 1024
   }
 ]
