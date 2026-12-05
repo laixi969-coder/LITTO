@@ -36,18 +36,57 @@
 
 未采用：Remotion 代码、软件安装、主题原值、固定帧数、卡片悬浮弹跳配方、示例产品与音画素材。
 
+## 2026-12-05：资产盘点、场景多视角与道具设定改编来源
+
+### EVZheng-Lab/ad-asset-bible
+
+[固定版本](https://github.com/EVZheng-Lab/ad-asset-bible/tree/8ed3496c880b9a3d51a859352c14e87d8952623a) · MIT
+
+- `knowledge/scene-archetypes.md`、`references/how-to-infer-worldbuilding.md`、`references/how-to-write.md`、`references/how-to-write-prop.md`
+
+采用与改写：动笔前五项世界观基调推导（年代/阶层/风格/地理/人种）、“使用痕迹 / 打理迹象 / 失修”三态维护区分、场景锚点三步推导与器物位置/年代避雷、“主资产是否仍在画面中”的变体判据、道具间接引用（画面含他人/他景须指到具体服装级或场景级资产并后置参考生图）。均已改写并兼容 MILI MILI 现有 `DISTRESSED:` 门禁、片场置景密度要求与 `productionSpec`。
+
+未采用：禁用专业建筑与工艺术语、压低装饰和减少陈设的极简倾向、300 字硬截断、独立 JSON/HTML 报表外壳、Lira/ACTING 下游格式与节点脚本。
+
+### 62656456/ai-film-skills
+
+[固定版本](https://github.com/62656456/ai-film-skills/tree/5fda5740853969c3dcb690b5b386dd1acc4c5f02) · Apache-2.0
+
+- `skills/scene-asset/SKILL.md`、`skills/scene-asset/references/cinematic-image-direction.md`、`skills/scene-asset/references/scene-multiview-design.md`、`skills/prop-asset/references/prop-design-and-reference.md`、`skills/scene-asset/references/NEGATIVE-CASE-BOOK.md`
+
+采用与改写：场景主图先立电影画面主张与视觉落点、常规主场景支持“主图 + 真实机位反打”及按需多机位/九宫格、世界方位重推画面左右与固定光源、道具按用途选图与结构细节局部、空泛词改写为可执行画面参数。
+
+未采用：12 节独立协议、独立 JSON 资产合同（C01/S01/P01）、独立题材包与外部白模/脚本工具。
+
+### zenstory-ai/drama-skills
+
+[固定版本](https://github.com/zenstory-ai/drama-skills/tree/028d8698c5ce18d66dba4d6e975fa82fb294869e) · MIT
+
+- `skills/short-drama-assets/references/asset-design-guide.md`、`skills/short-drama-image-prompts/references/sheet-prompt-guide.md`、`skills/short-drama-image-prompts/references/variants-and-edits.md`
+
+采用与改写：跨年代制式核查、道具字迹五选一（清晰可读时严禁挂全局禁字）、Lookdev 三类代表性定调测试图、局部改图精简三段法。
+
+未采用：五份固定中文 Markdown 文件布局、Python 校验脚本、`IMG-...`/`PLAN-...` 槽位语法与内置第三方出图适配器。
+
 ## MILI MILI 的接入与修改
 
 - colorAndLight.md：按画面问题选择布光与色彩控制，区分本色、受光、后期处理，补充实际请求与结果核对。
-- visualDesign.md：分开空间、陈设、材质与维护状态，用已有结构、留白和明暗组织观看。
-- characterStyling.md：全作品类型的身份、造型、材质和受光检查是 MILI MILI 基于现有妆造规则的独立补充；三个外部仓库不被宣称为完整妆造教材。既有妆造方法的来源由其原文单独记录。
-- workflow、cinema、adfilm：接入共用方法；广告将产品本色、品牌信息与人物造型一起核对，不引入新的制片接口或自动视觉验收器。
+- visualDesign.md：分开空间、陈设、材质与维护状态（引入三态区分与 `DISTRESSED:` 门禁兼容），补充主图视觉主张、主图+反打及多机位方位重推、锚点三步推导、道具字迹五选一、间接引用道具依赖与局部改图三段法。
+- assets.md：升级角色、场景、道具资产模板与空词改写速查，纳入首套服装兼任初始参考、主图+反打、Lookdev 定调测试与局部改图三段法。
+- breakdown/SKILL.md：增加动笔前五项世界观基调定调、变体统一判据、跨事件收录门槛与间接引用登记。
+- characterStyling.md：全作品类型的身份、造型、材质和受光检查是 MILI MILI 基于现有妆造规则的独立补充；外部仓库不被宣称为完整妆造教材。既有及新增妆造来源由 [characterStylingSources.md](characterStylingSources.md) 单独记录。
+- workflow、cinema、adfilm、videoPromptDirector：接入共用方法；广告将产品本色、品牌信息与人物造型一起核对，不引入新的制片接口或自动视觉验收器。
 
 这些段落经过中文改写、删选和补充，非上游原版；上游作者不为 MILI MILI 修改或生成效果背书。本次未导入模型权重、演示资产、音效、字体或第三方软件。
 
 ## 上游许可原文
 
 以下保留所参考项目的许可与版权声明，适用于各自来源材料。
+
+### EVZheng-Lab/ad-asset-bible、zenstory-ai/drama-skills 与 62656456/ai-film-skills
+
+- `EVZheng-Lab/ad-asset-bible`（`Copyright (c) 2026 EV`）与 `zenstory-ai/drama-skills`（`Copyright (c) 2026 drama-skills contributors`）适用下文 MIT License 正文。
+- `62656456/ai-film-skills`（无单独 NOTICE 文件）适用下文 Apache License, Version 2.0 正文，MILI MILI 已按第 4 条注明改写与变更范围。
 
 ### Rylaispirit/cinematic-video-prompt-skill
 
