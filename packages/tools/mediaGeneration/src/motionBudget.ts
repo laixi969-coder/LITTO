@@ -89,7 +89,7 @@ export function evaluateMotionBudget(input: MotionBudgetInput): MotionBudgetResu
   const environment = envHits >= 3 ? 3 : envHits >= 2 || hasCrowd ? 2 : envHits === 1 ? 1 : 0;
 
   const duration = input.duration ?? 5;
-  const durationMultiplier = duration > 10 ? 1.6 : duration > 5 ? 1.3 : 1;
+  const durationMultiplier = duration > 20 ? 1.9 : duration > 10 ? 1.6 : duration > 5 ? 1.3 : 1;
 
   const hasPerson = input.hasPerson ?? personCuePattern.test(text);
   const isClose = closeShotPattern.test(sizeText);
@@ -110,7 +110,8 @@ export function evaluateMotionBudget(input: MotionBudgetInput): MotionBudgetResu
   if (overloaded) {
     if (camera >= 2) advice.push("先降运镜等级（改为固定机位或单轴慢推）");
     if (subject >= 3 && isClose) advice.push("近景叠加剧烈动作易变形，建议推远景别或拆成两镜");
-    if (duration > 8 && hasPerson) advice.push("单段含人物且超 8 秒，若出现后段漂移可沿因果切分或用首尾帧锚定");
+    if (duration > 20) advice.push("单段超过 20 秒且动态复杂，尾段易漂移且返工成本高；建议沿因果边界拆成 12–20 秒甜区段，或先出 5 秒小样核对光影风格再跑长段");
+    else if (duration > 8 && hasPerson) advice.push("单段含人物且超 8 秒，若出现后段漂移可沿因果切分或用首尾帧锚定");
     if (fineHands) advice.push("精细手部交互建议单独给短特写或借切镜规避连续接触");
     if (!advice.length) advice.push("保留单一主动作与单一运镜，多余环境动态或次要动作拆到邻镜");
   }

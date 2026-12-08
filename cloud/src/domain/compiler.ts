@@ -531,20 +531,39 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
             const delivery = line.delivery ? `以${line.delivery}的语气` : "";
             return `${speaker}${offscreen}${delivery}说：“${line.text}”。`;
         };
+        const totalDuration = shot.generationDuration ?? shot.duration;
+        const hasCuts = executionTimeline.some((item, index) => index > 0 && item.transition === "cut");
+        const shortSingleShot = !hasCuts && totalDuration <= 8 && executionTimeline.length <= 2;
+        const microBeats = executionTimeline.filter(item => item.end - item.start < 2.5).length;
+        if (microBeats >= 2) {
+            warnings.push(`时间线提醒：当前包含 ${microBeats} 段短于 2.5 秒的碎片拍，长视频模型对 1–2 秒硬切易截断动作或吞拍，建议合并为 3–8 秒完整因果节拍`);
+        }
         const beats = executionTimeline.length
-            ? executionTimeline.map((item, index) => {
-                const matched: string[] = [];
-                nativeDialogueLines.forEach((line, lineIndex) => {
-                    if (usedLineIndices.has(lineIndex)) return;
-                    if (line.start >= item.start && line.start < item.end || (index === executionTimeline.length - 1 && line.start >= item.start)) {
+            ? shortSingleShot
+                ? (() => {
+                    const narrative = executionTimeline.map(item => timelineDescription(item).replace(/[；;]+/g, "。").replace(/。+$/, "")).join("，随后");
+                    const spoken = nativeDialogueLines.map((line, lineIndex) => {
                         usedLineIndices.add(lineIndex);
-                        matched.push(formatLine(line));
-                    }
-                });
-                const cutTag = index > 0 && item.transition === "cut" ? "切镜，" : "";
-                const body = timelineDescription(item).replace(/[；;]+/g, "。").replace(/。+$/, "");
-                return `Shot ${index + 1}（${item.start}–${item.end}s）：${cutTag}${body}。${matched.length ? ` ${matched.join(" ")}` : ""}`;
-            }).join("\n")
+                        return formatLine(line);
+                    }).join(" ");
+                    return `${narrative}。${spoken ? ` ${spoken}` : ""}`;
+                })()
+                : (() => {
+                    const lines = executionTimeline.map((item, index) => {
+                        const matched: string[] = [];
+                        nativeDialogueLines.forEach((line, lineIndex) => {
+                            if (usedLineIndices.has(lineIndex)) return;
+                            if (line.start >= item.start && line.start < item.end || (index === executionTimeline.length - 1 && line.start >= item.start)) {
+                                usedLineIndices.add(lineIndex);
+                                matched.push(formatLine(line));
+                            }
+                        });
+                        const cutTag = index > 0 && item.transition === "cut" ? "切镜，" : "";
+                        const body = timelineDescription(item).replace(/[；;]+/g, "。").replace(/。+$/, "");
+                        return `Shot ${index + 1}（${item.start}–${item.end}s）：${cutTag}${body}。${matched.length ? ` ${matched.join(" ")}` : ""}`;
+                    }).join("\n");
+                    return !hasCuts && executionTimeline.length > 1 ? `全程一镜到底无切镜，按动作因果自然推进：\n${lines}` : lines;
+                })()
             : J([sections.action, sections.shotDesign, sections.performance]).replace(/[；;]+/g, "。");
         const remainingLines = nativeDialogueLines.filter((_, index) => !usedLineIndices.has(index)).map(formatLine).join(" ");
         const compactSubjects = J(assets.map(asset => hasVisualAnchor && ["Character", "Creature"].includes(asset.type)

@@ -26,10 +26,29 @@ const generationShotSchema = z.strictObject({
   isolateReason: z.string().trim().min(1).max(500).optional(),
 });
 
+/**
+ * 解析常规多镜叙事的默认合段甜区软上限（与模型硬上限分离）：
+ * 长视频模型拉满 30s/45s 易出现尾段漂移、切点错位与高返工成本；
+ * 一镜到底、不可拆完整乐段或用户明确指定 preferLongTake 时自动放开至模型硬上限。
+ */
+export function recommendedSegmentCap(modelId: string, maximum: number) {
+  if (maximum <= 15) return maximum;
+  if (/(?:^|[/_-])(?:flash|lite|turbo|fast)(?:$|[/_-])/i.test(modelId)) return Math.min(maximum, 15);
+  if (/(?:^|[/_-])happy[-_]?wan(?:$|[/_-])/i.test(modelId)) return Math.min(maximum, 25);
+  return Math.min(maximum, 20);
+}
+
 /** ACT: 只合并导演标明可兼容的连续段落，不凭文字猜换场、动作风险或模型切镜能力。 */
-export function planVideoSegments(shots: z.infer<typeof generationShotSchema>[], supportedDurations: number[], multiShotState: "supported" | "unsupported" | "unknown" = "unknown", singleTake = false) {
+export function planVideoSegments(
+  shots: z.infer<typeof generationShotSchema>[],
+  supportedDurations: number[],
+  multiShotState: "supported" | "unsupported" | "unknown" = "unknown",
+  singleTake = false,
+  options: { preferredMax?: number; preferLongTake?: boolean } = {},
+) {
   const durations = [...new Set(supportedDurations.filter(value => Number.isFinite(value) && value > 0))].sort((a, b) => a - b);
   const maximum = durations.at(-1) ?? 0;
+  const preferredCap = singleTake || options.preferLongTake ? maximum : Math.min(maximum, options.preferredMax ?? maximum);
   const segments: { duration: number; generationDuration: number; durationReason?: string; handles: number; splitReason: string; timeline: { editId: string; start: number; end: number; description: string; transition: "continuous" | "cut" }[] }[] = [];
   const issues: string[] = [];
   if (!maximum) return { segments, editShotCount: shots.length, generationCallCount: 0, issues: ["当前分辨率没有可用生成时长"] };
@@ -46,14 +65,24 @@ export function planVideoSegments(shots: z.infer<typeof generationShotSchema>[],
   };
   let start = 0;
   while (start < shots.length) {
+    let cap = preferredCap;
     let end = start, total = 0;
-    while (end < shots.length && (end === start || !boundary(end)) && Math.round((total + shots[end]!.duration) * 1e6) / 1e6 <= maximum) {
-      total = Math.round((total + shots[end]!.duration) * 1e6) / 1e6;
-      end++;
+    const fill = (limit: number) => {
+      end = start;
+      total = 0;
+      while (end < shots.length && (end === start || !boundary(end)) && Math.round((total + shots[end]!.duration) * 1e6) / 1e6 <= limit) {
+        total = Math.round((total + shots[end]!.duration) * 1e6) / 1e6;
+        end++;
+      }
+      while (end > start && end < shots.length && !shots[end - 1]!.canSplitAfter) end--;
+    };
+    fill(cap);
+    // 单个不可拆分的完整动作或对白单元若超过默认甜区但仍在硬上限内，自动放宽本次窗口至硬上限。
+    if (end === start && cap < maximum) {
+      cap = maximum;
+      fill(cap);
     }
-    const splitReason = end === shots.length ? "段落结束" : boundary(end) || "模型当前分辨率时长上限";
-    // 超限只能退回已标明完整的动作/对白边界，不能按秒切断。
-    while (end > start && end < shots.length && !shots[end - 1]!.canSplitAfter) end--;
+    const splitReason = end === shots.length ? "段落结束" : boundary(end) || (cap < maximum ? `默认甜区时长上限 ${cap} 秒` : "模型当前分辨率时长上限");
     if (end === start) {
       issues.push(`${shots[start]!.editId} 起的完整动作或对白无法在 ${maximum} 秒内安全分段，请重排覆盖或选择支持所需时长的模型`);
       break;
@@ -64,10 +93,11 @@ export function planVideoSegments(shots: z.infer<typeof generationShotSchema>[],
       offset = Math.round((offset + shot.duration) * 1e6) / 1e6;
       return { editId: shot.editId, start: from, end: offset, description: shot.description, transition: index ? shot.transition : "continuous" as const };
     });
-    // ACT: 默认用满单次上限；只有实际边界、隔离要求或最后收尾段使用较短档位，核心动作不拉慢。
-    const shortReason = shots[start]!.isolateReason || (end < shots.length ? boundary(end) : start > 0 ? "全片最后收尾段，保留完整动作和对白" : "");
-    const generationDuration = shortReason ? durations.find(value => value >= offset)! : maximum;
-    segments.push({ duration: offset, generationDuration, ...(generationDuration < maximum ? { durationReason: shortReason } : {}), handles: Math.max(0, generationDuration - offset), splitReason, timeline });
+    // ACT: 紧贴实际剧情时长（≥8 秒预留 1 秒剪辑余量）向上取最近合法档位，避免 12 秒戏硬拉满 30/45 秒浪费算力并诱发尾段漂移。
+    const ideal = Math.min(cap, offset >= 8 ? Math.round((offset + 1) * 1e6) / 1e6 : offset);
+    const generationDuration = durations.find(value => value >= ideal) ?? durations.find(value => value >= offset) ?? maximum;
+    const shortReason = shots[start]!.isolateReason || (generationDuration < Math.min(preferredCap, 10) ? (end < shots.length ? splitReason : start > 0 ? "全片最后收尾段，保留完整动作和对白" : "完整剧情段落本身较短，不强行拉长动作凑时长") : "");
+    segments.push({ duration: offset, generationDuration, ...(shortReason ? { durationReason: shortReason } : {}), handles: Math.max(0, Math.round((generationDuration - offset) * 1e6) / 1e6), splitReason, timeline });
     start = end;
   }
   if (singleTake && segments.length > 1) issues.push("一镜到底不能拆成多次生成，请保留原方案并解决时长或输入限制");
@@ -100,6 +130,7 @@ export async function planMediaGeneration(directory: string, input: unknown) {
     durationReason: z.string().trim().min(3).max(500).optional(),
     mode: z.union([z.string().min(1).max(100), z.array(z.string().regex(/^(image|video|audio)Reference:\d+$/)).min(1).max(3)]).optional(),
     referenceCount: z.number().int().min(0).max(100).optional(), singleTake: z.boolean().optional(),
+    preferLongTake: z.boolean().optional().describe("用户明确要求单次出 30s/45s 长段或连续 MV 乐段时设为 true，放开至模型硬上限"),
     shots: z.array(generationShotSchema).min(1).max(400).optional(),
   })).min(1).max(60) }).parse(input);
   const [models, saved] = await Promise.all([listMediaModels(), readMediaQuality(directory)]);
@@ -109,7 +140,10 @@ export async function planMediaGeneration(directory: string, input: unknown) {
     const options = qualityOptions(model);
     const quality = request.quality ?? saved.preferences.find(item => item.kind === request.kind && item.providerId === model.providerId && item.modelId === model.modelId)?.value ?? (options.length === 1 ? options[0] : undefined);
     const durations = videoDurations(model, quality);
-    const duration = request.kind === "video" && !request.shots ? request.duration ?? durations.at(-1) : request.duration;
+    const maxDuration = durations.at(-1) ?? 0;
+    const recommendedCap = request.kind === "video" && maxDuration ? recommendedSegmentCap(model.modelId, maxDuration) : maxDuration;
+    const defaultDuration = request.singleTake || request.preferLongTake ? maxDuration : (durations.filter(value => value <= recommendedCap).at(-1) ?? maxDuration);
+    const duration = request.kind === "video" && !request.shots ? request.duration ?? defaultDuration : request.duration;
     const modes = Array.isArray(model.mode) ? model.mode : [];
     const mode = request.mode ?? (modes.length === 1 && typeof modes[0] === "string" ? modes[0] : undefined);
     const multiShotCapability = selectedMultiShotCapability(model, mode);
@@ -122,15 +156,16 @@ export async function planMediaGeneration(directory: string, input: unknown) {
     if (quality && options.length && !options.includes(quality)) issues.push("所选精度不受当前模型支持，不会自动降级");
     if (request.shots && (request.kind !== "video" || request.duration !== undefined)) issues.push("分段规划只用于视频，使用 shots 各镜时长，不同时指定整段 duration");
     const segmentPlan = request.kind === "video" && request.shots && quality && options.includes(quality)
-      ? planVideoSegments(request.shots, durations, multiShotCapability?.state ?? "unknown", request.singleTake) : undefined;
+      ? planVideoSegments(request.shots, durations, multiShotCapability?.state ?? "unknown", request.singleTake, { preferredMax: recommendedCap, preferLongTake: request.preferLongTake }) : undefined;
     if (request.kind === "video" && request.shots && !segmentPlan) issues.push("先确定当前模型有效分辨率，再按该分辨率的实际时长规划生成段");
     if (segmentPlan) issues.push(...segmentPlan.issues);
     if (request.kind === "video" && !request.shots && (!duration || !durations.includes(duration))) issues.push(request.singleTake
       ? "所需一镜到底时长未受当前模型明确支持；保留长镜头方案，不自动切成短段或把拼接冒充一镜到底"
       : "生成段时长尚未确定或不受当前规格支持；按动作单元规划素材与剪辑，不按上限机械均分");
-    if (request.kind === "video" && duration && duration < (durations.at(-1) ?? 0) && !request.durationReason) issues.push(`默认优先生成当前分辨率上限 ${durations.at(-1)} 秒；使用 ${duration} 秒须填写 durationReason 的具体依据`);
+    const shortFloor = Math.min(recommendedCap, 10);
+    if (request.kind === "video" && duration && duration < shortFloor && !request.durationReason) issues.push(`当前模型推荐按完整剧情段落合段（默认甜区上限 ${recommendedCap} 秒，硬上限 ${maxDuration} 秒）；使用 ${duration} 秒短段须填写 durationReason 的具体依据`);
     return { ...request, duration, mode, requiredReferenceCount, providerId: model.providerId, modelId: model.modelId, quality, qualityOptions: options, supportedDurations: durations,
-      maxSingleGenerationDuration: durations.at(-1) ?? null, modes: model.mode, audio: model.audio, segmentPlan,
+      recommendedMaxDuration: recommendedCap || null, maxSingleGenerationDuration: maxDuration || null, modes: model.mode, audio: model.audio, segmentPlan,
       multiShotCapability, research: segmentPlan?.researchRequired ? multiShotCapability?.research ?? { query: `${model.providerId} ${model.modelId} official API multi-shot`, instruction: "先确定实际生成模式并读取官方资料；不能提交助手声明替代正式能力记录" } : undefined,
       nextAction: segmentPlan?.researchRequired ? "research" : issues.length ? "resolveIssues" : "compile",
       generationCallCount: segmentPlan ? segmentPlan.generationCallCount * request.count : request.count,
