@@ -10,6 +10,7 @@ import { bad, conflict, notFound, now, HttpError } from "./util.ts";
 import { compactVideoPrompt } from "@toonflow/providers/media/meta";
 import { localRepairSchema, prepareLocalRepair } from "./domain/localRepair.ts";
 import { assertSpeechPlan, shotDialogueMode } from "./domain/speechPlanning.ts";
+import { resolvePromptProfile } from "@toonflow/tool-media-generation/runtime";
 
 /** Host-only execution bridge. Tenant identity comes from the stored job, never its parameters. */
 export function configureWorkspaceMedia(execute: (request: GenRequest) => Promise<GenResult>) {
@@ -96,7 +97,11 @@ export function enqueueWorkspaceMedia(input: {
     price: setting<Record<string, Record<string, number>>>("pricing", {})[`${input.request.providerId}/${input.request.modelId}`] ?? {},
     capabilities: input.production?.capabilities ?? {},
   });
-  const prompt = input.production ? input.request.prompt : compileWorkspacePrompt(scoped(input.workspaceId), input.projectId, input.request.prompt, input.request.purpose, input.kind);
+  // Midjourney 与音画时间轴模型不包裹通用英文工程上下文，直接保留出口适配后的提示词。
+  const promptProfile = resolvePromptProfile(input.kind, input.request.modelId);
+  const bypassWorkspaceWrap = promptProfile === "conciseVisual" || promptProfile === "timelineAV";
+  const prompt = input.production || bypassWorkspaceWrap ? input.request.prompt
+    : compileWorkspacePrompt(scoped(input.workspaceId), input.projectId, input.request.prompt, input.request.purpose, input.kind);
   if (input.production || input.request.purpose === "asset") {
     const scope = scoped(input.workspaceId);
     const negativePrompt = input.negativePrompt ?? input.request.negativePrompt;
@@ -206,19 +211,30 @@ export function prepareWorkspaceShot(input: {
   }
   if (input.kind === "video" && Array.isArray(mode) && (counts.image > referenceLimit || counts.video > videoLimit || counts.audio > audioLimit)) throw bad("某类参考数量超过模型的模式上限");
   compiled.warnings.push("参考按媒体类型发送；用途与权重写入提示词，不代表供应商提供像素级锁定或数值权重控制。自动检查不替代观看验收。");
+  const promptProfile = resolvePromptProfile(input.kind, input.modelId);
   const inputNumbers = { image: 0, video: 0, audio: 0 };
+  const isHappyWan = /(?:^|[/_-])happy[-_]?wan(?:$|[/_-])/i.test(input.modelId);
   const referencePlan = compiled.inputs.filter(ref => ref.sent).map(ref => {
     const media = s.get("media", ref.mediaId!);
     const kind = media!.mime.startsWith("video/") ? "video" : media!.mime.startsWith("audio/") ? "audio" : "image";
-    const slot = kind === "image" && ref.role === "END_FRAME" ? "native end frame"
-      : kind === "image" && ref.role === "START_FRAME" && input.kind === "video" && firstFrame ? "native start frame"
+    const slot = kind === "image" && ref.role === "END_FRAME" ? (promptProfile === "timelineAV" ? "尾帧" : "native end frame")
+      : kind === "image" && ref.role === "START_FRAME" && input.kind === "video" && firstFrame ? (promptProfile === "timelineAV" ? "首帧" : "native start frame")
+      : promptProfile === "timelineAV" ? `${kind === "image" ? (isHappyWan ? "图" : "图片") : kind === "video" ? "视频" : "音频"}${++inputNumbers[kind]}`
       : `${kind} ${++inputNumbers[kind]}`;
-    const intent = ref.role === "START_FRAME" && !slot.startsWith("native") ? "approved appearance/composition reference; not a native start-frame constraint" : ref.role;
+    const intent = ref.role === "START_FRAME" && !["native start frame", "首帧"].includes(slot) ? "approved appearance/composition reference; not a native start-frame constraint" : ref.role;
     const asset = ref.referenceId.startsWith("asset:") ? s.get("assets", ref.referenceId.slice(6)) : undefined;
     const owner = asset?.projectId === input.projectId ? ` for ${asset.name}` : "";
+    if (promptProfile === "timelineAV") {
+      const roleLabel = ref.role === "IDENTITY" ? "人物身份与外观参考" : ref.role === "WARDROBE" ? "服装参考" : ref.role === "ENVIRONMENT" ? "场景空间参考" : ref.role === "START_FRAME" ? "起幅画面" : ref.role === "END_FRAME" ? "终幅画面" : ref.role === "AUDIO" ? "声音参考" : ref.role;
+      return `${slot}：${asset?.name ? `${asset.name}的` : ""}${roleLabel}${ref.text ? `（${ref.text}）` : ""}`;
+    }
     return `${slot}: ${intent}${owner}, ${ref.lockLevel}, intended weight ${ref.weight}, reference ${ref.referenceId}${ref.text ? ` (${ref.text})` : ""}`;
-  }).join("; ");
-  compiled.sections["Objective" in compiled.sections ? "Reference binding" : "reference plan"] = referencePlan;
+  }).join(promptProfile === "timelineAV" ? "；" : "; ");
+  if (promptProfile === "timelineAV") {
+    if (referencePlan) compiled.sections = { 参考绑定: referencePlan, ...compiled.sections };
+  } else if (promptProfile !== "conciseVisual") {
+    compiled.sections["Objective" in compiled.sections ? "Reference binding" : "reference plan"] = referencePlan;
+  }
   compiled.prompt = renderCompiledPrompt(compiled.sections);
   const nativeDialogue = shotDialogueMode(s, shot) === "native";
   const repairParameters = repair ? { localRepairOf: repair.keyframe.id, localRepairKind: repair.kind, localRepairTarget: repair.target } : undefined;

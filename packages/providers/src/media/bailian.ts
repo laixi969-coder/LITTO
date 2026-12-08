@@ -4,20 +4,20 @@ const rules = [
   { type: "input", field: "qwenTtsBaseUrl" as const, title: "Qwen-TTS 地址（独立 DashScope 端点）", value: "https://dashscope.aliyuncs.com/api/v1", props: { placeholder: "请使用与 API Key 同地域的 DashScope 地址" } },
 ] as const;
 
-function imageUrl(input: MediaInput) {
+function mediaDataUri(input: MediaInput) {
   if (input.type === "url") return input.url;
   const data = input.type === "binary" ? Buffer.from(input.data).toString("base64") : input.data;
   return data.startsWith("data:") ? data : `data:${input.mimeType};base64,${data}`;
 }
 
-async function fetchJson(context: ProviderContext, path: string, signal: AbortSignal, body?: unknown, asyncTask = false) {
+async function fetchJson(context: ProviderContext, path: string, signal: AbortSignal, body?: unknown, asyncTask = false, extraHeaders?: Record<string, string>) {
   const key = String(context.config.apiKey ?? "").trim().replace(/^Bearer\s+/i, "");
   if (!key) throw new Error("请填写百炼 API Key");
   const baseUrl = String(context.config.baseUrl ?? "").trim().replace(/\/+$/, "");
   if (!baseUrl) throw new Error("请填写百炼工作空间 API 地址");
   const response = await context.tool.fetch(`${baseUrl}${path}`, {
     method: body === undefined ? "GET" : "POST", signal,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(asyncTask ? { "X-DashScope-Async": "enable" } : {}) },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(asyncTask ? { "X-DashScope-Async": "enable" } : {}), ...extraHeaders },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`百炼请求失败（HTTP ${response.status}）`);
@@ -25,6 +25,37 @@ async function fetchJson(context: ProviderContext, path: string, signal: AbortSi
   if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("百炼响应格式错误");
   if (result.code && result.code !== 200 && result.code !== "200") throw new Error(context.tool.errorMessage(result) || "百炼请求失败");
   return result;
+}
+
+/** 百炼视频参考须使用公网 URL 或临时 OSS 地址；优先走 DashScope 临时存储，失败时回退宿主中转。 */
+async function resolveVideoMediaUrl(context: ProviderContext, model: string, input: MediaInput, signal: AbortSignal): Promise<{ url: string; oss: boolean }> {
+  if (input.type === "url") {
+    if (!/^(?:https?|oss):\/\//i.test(input.url)) throw new Error("参考视频须使用 HTTP(S) 或 oss:// 地址");
+    return { url: input.url, oss: input.url.startsWith("oss://") };
+  }
+  const bytes = input.type === "binary" ? input.data : Buffer.from(input.data.replace(/^data:[^,]+,/, ""), "base64");
+  if (!bytes.byteLength || bytes.byteLength > 200 * 1024 * 1024) throw new Error("参考视频须为不超过 200 MB 的非空文件");
+  try {
+    const uploadBase = String(context.config.qwenTtsBaseUrl || "https://dashscope.aliyuncs.com/api/v1").trim().replace(/\/+$/, "");
+    const policyRes = await fetchJson({ ...context, config: { ...context.config, baseUrl: uploadBase } }, `/uploads?action=getPolicy&model=${encodeURIComponent(model)}`, signal);
+    const data = policyRes.data as Record<string, string> | undefined;
+    if (data?.upload_host && data?.upload_dir && data?.oss_access_key_id && data?.policy && data?.signature) {
+      const ext = input.mimeType === "video/quicktime" ? "mov" : "mp4";
+      const key = `${data.upload_dir.replace(/\/+$/, "")}/ref_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const form = new FormData();
+      form.append("OSSAccessKeyId", data.oss_access_key_id);
+      form.append("Signature", data.signature);
+      form.append("policy", data.policy);
+      form.append("key", key);
+      form.append("x-oss-object-acl", data.x_oss_object_acl || "private");
+      form.append("x-oss-forbid-overwrite", String(data.x_oss_forbid_overwrite ?? "true"));
+      form.append("success_action_status", "200");
+      form.append("file", new Blob([new Uint8Array(bytes)], { type: input.mimeType }), `ref.${ext}`);
+      const uploadRes = await context.tool.fetch(data.upload_host, { method: "POST", body: form, signal });
+      if (uploadRes.ok) return { url: `oss://${key}`, oss: true };
+    }
+  } catch { /* 回退到宿主素材中转 */ }
+  return { url: await context.tool.relayMedia(input), oss: false };
 }
 
 function wait(signal: AbortSignal) {
@@ -58,9 +89,19 @@ async function resumeMedia(this: ProviderContext, task: MediaTask & { id: string
 
 export default {
   resumeMedia,
-  id: "bailian", label: "阿里百炼", version: "1.1.4", rules,
-  readme: "支持分页同步工作空间模型目录，接入已适配的图片、视频及 Qwen-Audio-TTS、CosyVoice、Qwen-TTS 非实时配音。请填写同地域 API Key 和以 /api/v1 结尾的工作空间地址。Qwen-TTS 使用单独的 DashScope 地址，请在 qwenTtsBaseUrl 配置同地域端点；不将工作空间端点与其混用。CosyVoice 3.5 需要已创建的复刻或设计音色 ID。目录存在不代表账户已开通权限。\n\n[模型目录](https://help.aliyun.com/zh/model-studio/list-models) · [语音文档](https://help.aliyun.com/zh/model-studio/non-realtime-tts-user-guide)",
+  id: "bailian", label: "阿里百炼", version: "1.2.0", rules,
+  readme: "支持分页同步工作空间模型目录，接入 HappyWan（含 Prime 优速版，2–45 秒文生/首尾帧/最多 50 图+10 视频+10 音频全模态参考与可选原生声音）、万相视频、Qwen Image 及 Qwen-Audio-TTS、CosyVoice、Qwen-TTS 非实时配音。请填写同地域 API Key 和以 /api/v1 结尾的工作空间地址；HappyWan 须先在百炼控制台开通服务。Qwen-TTS 与临时文件上传使用独立的 DashScope 地址（qwenTtsBaseUrl）。目录存在不代表账户已开通权限。\n\n[模型目录](https://help.aliyun.com/zh/model-studio/list-models) · [语音文档](https://help.aliyun.com/zh/model-studio/non-realtime-tts-user-guide)",
   models: [
+    { id: "happywan", label: "HappyWan 全能视频", type: "video",
+      mode: ["text", "singleImage", "endFrameOptional", ["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]],
+      audio: "optional", nativeDialogue: true,
+      videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+      durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], resolution: ["480P", "720P", "1080P"] }] },
+    { id: "happywan-prime", label: "HappyWan Prime 优速视频", type: "video",
+      mode: ["text", "singleImage", "endFrameOptional", ["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]],
+      audio: "optional", nativeDialogue: true,
+      videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+      durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], resolution: ["480P", "720P", "1080P"] }] },
     { id: "qwen-audio-3.1-tts-plus", label: "Qwen Audio 3.1 TTS Plus · 表演配音", type: "audio", speechInstructions: true },
     { id: "qwen-audio-3.1-tts-flash", label: "Qwen Audio 3.1 TTS Flash · 配音", type: "audio", speechInstructions: true, voices: [{ title: "龙安欢", voice: "longanhuan_v3.1" }] },
     { id: "cosyvoice-v3.5-plus", label: "CosyVoice 3.5 Plus · 配音", type: "audio", speechInstructions: true },
@@ -85,7 +126,7 @@ export default {
         const known = this.models?.find(model => model.id === id);
         let model: ProviderModel | undefined = known;
         if (/^(?:qwen-audio-[\d.]+-tts-(?:flash|plus)|cosyvoice-v[\d.]+(?:-(?:plus|flash))?)(?:-\d{4}-\d{2}-\d{2})?$/.test(id)) model = { ...known, id, label: id, type: "audio", speechInstructions: true };
-        const template = this.models?.find(model => /^qwen-image-2\.0/.test(id) ? model.id === "qwen-image-2.0-pro" : /^wan2\.6-t2v/.test(id) ? model.id === "wan2.6-t2v" : /^wan2\.6-i2v-flash/.test(id) && model.id === "wan2.6-i2v-flash");
+        const template = this.models?.find(model => /^happywan-prime/.test(id) ? model.id === "happywan-prime" : /^happywan/.test(id) ? model.id === "happywan" : /^qwen-image-2\.0/.test(id) ? model.id === "qwen-image-2.0-pro" : /^wan2\.6-t2v/.test(id) ? model.id === "wan2.6-t2v" : /^wan2\.6-i2v-flash/.test(id) && model.id === "wan2.6-i2v-flash");
         if (!model && template) model = { ...template, id, label: id };
         if (/^qwen(?:3)?-tts(?:-instruct)?-flash(?:-\d{4}-\d{2}-\d{2})?$/.test(id) || /^qwen-tts(?:-latest|-\d{4}-\d{2}-\d{2})?$/.test(id)) model = { id, label: id, type: "audio", speechInstructions: id.includes("instruct"), voices: [{ title: "Cherry", voice: "Cherry" }, { title: "Serena", voice: "Serena" }, { title: "Ethan", voice: "Ethan" }] };
         if (/^MiniMax\/speech-[\d.]+-(?:hd|turbo)$/.test(id)) model = { ...known, id, label: id, type: "audio", speechInstructions: false };
@@ -132,7 +173,7 @@ export default {
     const pixels = size === "2K" ? 2048 * 2048 : 1024 * 1024;
     const width = Math.floor(Math.sqrt(pixels * values[0]! / values[1]!) / 16) * 16;
     const height = Math.floor(Math.sqrt(pixels * values[1]! / values[0]!) / 16) * 16;
-    const images = (request.images ?? []).map(imageUrl);
+    const images = (request.images ?? []).map(mediaDataUri);
     if (images.length > 3) throw new Error("最多使用 3 张参考图");
     const signal = AbortSignal.any([AbortSignal.timeout(6 * 60_000), ...(this.signal ? [this.signal] : [])]);
     const result = await fetchJson(this, "/services/aigc/multimodal-generation/generation", signal, {
@@ -146,6 +187,57 @@ export default {
   },
   async generateVideo(request: VideoRequest): Promise<MediaAsset[]> {
     if (!request.model.trim() || !request.prompt.trim()) throw new Error("请填写模型 ID 和提示词");
+    if (/^happywan(?:-prime)?(?:-\d{4}-\d{2}-\d{2})?$/.test(request.model)) {
+      if (request.mode === "singleImage" && request.images?.length === 1 && !request.firstFrame) request = { ...request, firstFrame: request.images[0], images: [] };
+      const prompt = request.prompt.trim();
+      if (Array.from(prompt).length > 20000) throw new Error("HappyWan 提示词须不超过 20000 字符");
+      if (request.cameraTrajectory) throw new Error("HappyWan 当前协议不支持数值相机轨迹");
+      const duration = request.duration ?? 5;
+      if (!Number.isInteger(duration) || duration < 2 || duration > 45) throw new Error("HappyWan 视频时长须为 2 至 45 秒整数");
+      const resolution = (request.resolution ?? "1080P").toUpperCase();
+      if (!["480P", "720P", "1080P"].includes(resolution)) throw new Error("HappyWan 分辨率须为 480P、720P 或 1080P");
+      const allowedRatios = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+      if (request.ratio && !allowedRatios.includes(request.ratio)) throw new Error("HappyWan 不支持此画幅");
+      const images = request.images ?? [], videos = request.videos ?? [], audios = request.audios ?? [];
+      const hasFrames = Boolean(request.firstFrame || request.lastFrame);
+      const hasRefs = Boolean(images.length || videos.length || audios.length);
+      if (hasFrames && hasRefs) throw new Error("HappyWan 不能同时混传首尾帧与多模态参考素材");
+      if (request.mode === "text" && (hasFrames || hasRefs)) throw new Error("文生视频模式不能附带首尾帧或参考素材");
+      if ((request.mode === "singleImage" || request.mode === "endFrameOptional") && !hasFrames) throw new Error("首尾帧模式需要至少一张首帧或尾帧");
+      if (Array.isArray(request.mode) && !hasRefs) throw new Error("全模态参考模式至少需要 1 项参考图片、视频或音频");
+      if (images.length > 50 || videos.length > 10 || audios.length > 10) throw new Error("HappyWan 全模态参考上限为 50 张图、10 段视频、10 段音频");
+      if (request.firstFrame && request.ratio) await this.tool.assertAspectRatio(request.firstFrame, request.ratio);
+      const signal = AbortSignal.any([AbortSignal.timeout(30 * 60_000), ...(this.signal ? [this.signal] : [])]);
+      const media: { type: string; url: string }[] = [];
+      let usesOss = false;
+      if (request.firstFrame) media.push({ type: "first_frame", url: mediaDataUri(request.firstFrame) });
+      if (request.lastFrame) media.push({ type: "last_frame", url: mediaDataUri(request.lastFrame) });
+      for (const image of images) media.push({ type: "reference_image", url: mediaDataUri(image) });
+      for (const video of videos) {
+        const resolved = await resolveVideoMediaUrl(this, request.model, video, signal);
+        if (resolved.oss) usesOss = true;
+        media.push({ type: "reference_video", url: resolved.url });
+      }
+      for (const audio of audios) media.push({ type: "reference_audio", url: mediaDataUri(audio) });
+      const referenceTaskType = hasRefs ? "reference" : "auto";
+      const ratio = request.ratio ?? (hasFrames || hasRefs ? "adaptive" : "16:9");
+      const task = await fetchJson(this, "/services/aigc/video-generation/video-synthesis", signal, {
+        model: request.model,
+        input: { prompt, ...(media.length ? { media } : {}) },
+        parameters: {
+          reference_task_type: referenceTaskType,
+          resolution,
+          ratio,
+          duration,
+          audio: request.generateAudio ?? false,
+          watermark: request.watermark ?? false,
+        },
+      }, true, usesOss ? { "X-DashScope-OssResourceResolve": "enable" } : undefined);
+      const taskId = task.output?.task_id;
+      if (typeof taskId !== "string" || !taskId) throw new Error("百炼未返回任务 ID");
+      await this.tool.reportTask?.({ id: taskId, status: "submitted", mediaType: "video" });
+      return resumeMedia.call(this, { id: taskId, status: "submitted", mediaType: "video" });
+    }
     if (request.mode !== undefined && !["text", "singleImage"].includes(String(request.mode))) throw new Error("不支持此视频模式");
     if (request.mode === "text" && request.firstFrame) throw new Error("文生视频模式不能附带首帧");
     if (request.lastFrame || request.images?.length || request.videos?.length || request.audios?.length) throw new Error("当前万相仅接通文生视频或首帧视频");
@@ -164,7 +256,7 @@ export default {
     if (!imageMode && request.generateAudio === false) throw new Error("万相 2.6 文生视频会自动生成音频");
     const signal = AbortSignal.any([AbortSignal.timeout(30 * 60_000), ...(this.signal ? [this.signal] : [])]);
     const task = await fetchJson(this, "/services/aigc/video-generation/video-synthesis", signal, {
-      model: request.model, input: { prompt: request.prompt, ...(request.firstFrame ? { img_url: imageUrl(request.firstFrame) } : {}) },
+      model: request.model, input: { prompt: request.prompt, ...(request.firstFrame ? { img_url: mediaDataUri(request.firstFrame) } : {}) },
       parameters: { duration, watermark: request.watermark ?? false, ...(imageMode ? { resolution, audio: request.generateAudio ?? false } : { size: dimensions[ratio]![resolution === "1080P" ? 1 : 0] }) },
     }, true);
     const taskId = task.output?.task_id;

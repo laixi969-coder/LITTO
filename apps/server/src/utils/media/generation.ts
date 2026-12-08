@@ -17,7 +17,7 @@ import { getMediaProvider, listMediaProviders, loadMediaProviderSource } from "@
 import { blockingLine } from "@/utils/media/blocking";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { applyMediaQuality, readMediaAspect } from "@/utils/media/quality";
-import { characterPerformanceDirection, photographicVisualBrief, skinFinishes, videoMotionTiming, type SkinFinish } from "@toonflow/tool-media-generation/runtime";
+import { characterPerformanceDirection, compactPhotographicBrief, isMidjourneyModel, photographicVisualBrief, resolvePromptProfile, skinFinishes, videoMotionTiming, type SkinFinish } from "@toonflow/tool-media-generation/runtime";
 import { probeMedia, validateSpeechInputs } from "@/utils/media/lipSync";
 import { inspectVideoPrompt, isDirectorPrompt, isStylizedPrompt, positivePromptText } from "@/utils/media/videoPrompt";
 import { autoFilmScope } from "@/utils/autoFilm/scope";
@@ -291,12 +291,22 @@ export function readSkinFinish(prompt: string): SkinFinish {
   return match?.[1].toLowerCase() === "natural" ? "natural" : "clean";
 }
 
-export function withPhotographicBaseline(prompt: string, skinFinish?: SkinFinish) {
-  if (prompt.includes("PHOTOGRAPHICBASELINE")) return prompt;
+export function usesConciseVisualModel(request: Pick<MediaGenerationRequest, "modelId">) {
+  return isMidjourneyModel(request.modelId);
+}
+
+export function withPhotographicBaseline(prompt: string, skinFinish?: SkinFinish, level: "full" | "compact" = "full") {
+  if (prompt.includes("PHOTOGRAPHICBASELINE") || prompt.includes(compactPhotographicBrief)) return prompt;
   const finish = skinFinish ?? readSkinFinish(prompt);
   // SKIN 行只是给编译看的指令，不该出现在发给模型的正文里。
   const body = prompt.replace(/^[ \t]*SKIN\s*[:：]\s*(?:clean|natural)[ \t]*\r?\n?/gim, "").trim();
   if (isStylizedPrompt(body)) return body;
+  if (level === "compact") {
+    if (isDirectorPrompt(body)) {
+      return body.replace(/(^[ \t]*【画面质感与光影】[ \t\r]*$)/m, `$1\n${compactPhotographicBrief}`);
+    }
+    return `${body}\n\n成像基底：${compactPhotographicBrief}`;
+  }
   // ACT: 五板块只在第二块补默认肤面，不改时间线、资产、声音和既定成像设计。
   if (isDirectorPrompt(body)) {
     if (body.includes(skinFinishes[finish])) return body;
@@ -435,11 +445,16 @@ async function generateMediaUnrecorded(
   if (!recovery && typeof generate !== "function") invalid(t`此供应商不支持${translateMessage({ image: "图片", video: "视频", audio: "音频" }[mediaType])}生成`);
   const rules = Array.isArray(provider.rules) ? provider.rules : [];
   if (rules.some(rule => rule.field === "apiKey") && (typeof provider.config.apiKey !== "string" || !provider.config.apiKey.trim())) invalid("请先在媒体模型设置中配置供应商 API Key");
+  const promptProfile = mediaType === "audio" ? undefined : resolvePromptProfile(mediaType, request.modelId);
   const directorPrompt = isDirectorPrompt(request.prompt);
-  const spec = directorPrompt || request.prompt.includes("SHOTSPEC:") ? "" : compileShotSpec(request.shotSpec);
-  const motionTiming = mediaType === "video" && !request.shotId && !directorPrompt && !/^MOTIONTIMING:/m.test(request.prompt) ? `MOTIONTIMING: ${videoMotionTiming}` : "";
+  const spec = promptProfile === "conciseVisual" || directorPrompt || request.prompt.includes("SHOTSPEC:") ? "" : compileShotSpec(request.shotSpec);
+  const motionTiming = mediaType === "video" && promptProfile === "structuredDirector" && !request.shotId && !directorPrompt && !/^MOTIONTIMING:/m.test(request.prompt) ? `MOTIONTIMING: ${videoMotionTiming}` : "";
   const authoredPrompt = [spec, request.prompt, motionTiming].filter(Boolean).join("\n\n");
-  const prompt = withPhotographicBaseline(mediaType === "video" && !request.shotId ? withHumanPerformance(authoredPrompt) : authoredPrompt);
+  const prompt = promptProfile === "conciseVisual"
+    ? authoredPrompt.replace(/^[ \t]*SKIN\s*[:：]\s*(?:clean|natural)[ \t]*\r?\n?/gim, "").trim()
+    : promptProfile === "timelineAV"
+      ? withPhotographicBaseline(authoredPrompt, undefined, "compact")
+      : withPhotographicBaseline(mediaType === "video" && !request.shotId ? withHumanPerformance(authoredPrompt) : authoredPrompt);
   // ACT: 仅本次请求复用同路径、声明类型及用途的读取，跨次生成重新检查真实文件。
   const referenceReads = new Map<string, ReturnType<typeof readReference>>();
   const reference = (item: MediaReference, type: string) => {
@@ -738,10 +753,18 @@ export async function generateMedia(cwd: string, mediaType: "image" | "video" | 
     if (mediaType !== "audio") {
       const model = (await listMediaModels()).find(model => model.type === mediaType && model.providerId === request.providerId && model.modelId === request.modelId);
       if (!model) invalid("所选媒体模型不存在或类型不匹配");
+      const promptProfile = resolvePromptProfile(mediaType, model.modelId);
       request = await applyMediaQuality(cwd, mediaType, request, model);
       request = prepareVideoStoryboard(prepareVisualModifiers(request, model), model);
-      const blocking = request.purpose === "asset" || request.prompt.includes("BLOCKING:") ? "" : await blockingLine(cwd, request.outputName, { scope: request.blockingScope });
+      const blocking = promptProfile === "conciseVisual" || request.purpose === "asset" || request.prompt.includes("BLOCKING:") ? "" : await blockingLine(cwd, request.outputName, { scope: request.blockingScope });
       if (blocking) request = { ...request, prompt: `${blocking}\n\n${request.prompt}` };
+      if (promptProfile === "conciseVisual") {
+        const { distillConcisePrompt } = await import("@/utils/media/jobs");
+        const spec = compileShotSpec(request.shotSpec);
+        const source = [spec, request.prompt].filter(Boolean).join("\n");
+        const distilled = await distillConcisePrompt(cwd, mediaType, source, { hasReference: Boolean(request.firstFrame || request.images?.length) });
+        request = { ...request, prompt: distilled.prompt };
+      }
     }
     return generateMediaDirect(cwd, mediaType, request, signal);
   }

@@ -11,7 +11,7 @@ import type { ShotInput } from "./schema.ts";
 import { cameraDirectionIssues, creativeDirectionIssues } from "./creativeDirection.ts";
 import { adContext, adShotIssues, sequenceKindSchema } from "./adDirection.ts";
 import { checkPair, continuityPlanningIssues } from "./continuity.ts";
-import { characterPerformanceDirection, evaluateMotionBudget, isStylizedPrompt, photographicVisualBrief, physicalInteractionPlan, shotSoundDirection, stylizedMedium, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
+import { characterPerformanceDirection, compactPhotographicBrief, evaluateMotionBudget, isStylizedPrompt, photographicVisualBrief, physicalInteractionPlan, resolvePromptProfile, shotSoundDirection, stylizedMedium, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
 import { musicSource } from "./music.ts";
 import { cleanVisualDefaults, characterReferenceUse, effectiveLook, lookReferenceBindings } from "./visualDefaults.ts";
 import { compileTechniqueDirection, techniqueIssues, techniquePlan } from "@toonflow/tool-media-generation/filmTechniques";
@@ -60,6 +60,9 @@ export type Compiled = {
 };
 
 export function renderCompiledPrompt(sections: Record<string, string>) {
+    if ("分镜与动作时间线" in sections) {
+        return Object.entries(sections).filter(([, value]) => value).map(([key, value]) => `${key}：${value}`).join("\n");
+    }
     const seedanceMusicVideo = "Objective" in sections;
     return Object.entries(sections).filter(([, value]) => value).map(([key, value]) => `${seedanceMusicVideo ? key : key.toUpperCase()}: ${value}`).join("\n");
 }
@@ -513,8 +516,81 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
             : "既定画外声，画内人物不冒认此句"}`;
     }).join("\n");
     if (techniqueDirection) sections["Objective" in sections ? "Selected techniques" : "selectedTechniques"] = techniqueDirection;
+    const promptProfile = typeof externalModelId === "string" ? resolvePromptProfile(kind, externalModelId) : (kind === "video" ? "structuredDirector" : "instructionImage");
     // ACT: 视频规格保留原文，只缩短通用规则；空间不足时由调用方明确报错，不截断内容。
-    if (kind === "video" && model.limits.workspaceExecution && !stylized) sections["Objective" in sections ? "PHOTOGRAPHICBASELINE" : "photographicBaseline"] = photographicVisualBrief;
+    if (kind === "video" && model.limits.workspaceExecution && !stylized && promptProfile === "structuredDirector") sections["Objective" in sections ? "PHOTOGRAPHICBASELINE" : "photographicBaseline"] = photographicVisualBrief;
+    if (promptProfile === "timelineAV") {
+        // ACT: Magi-2 / HappyWan 偏好音画内联的自然语言时间轴与句号分拍，不输出工程大写标签与 JSON 账本。
+        const hasVisualAnchor = !!extra.startFrameMediaId || inputs.some(input => input.sent && ["START_FRAME", "IDENTITY"].includes(input.role));
+        const includeAudio = caps.nativeAudio && musicVideo?.audioMode !== "silent";
+        const nativeDialogueLines = includeAudio && shotDialogueMode(s, shot) === "native" ? (brief?.dialogue.lines ?? []) : [];
+        const usedLineIndices = new Set<number>();
+        const formatLine = (line: NonNullable<typeof brief>["dialogue"]["lines"][number]) => {
+            const speaker = assetName(line.speakerId);
+            const offscreen = !visibleIds.has(line.speakerId) ? "（画外音）" : "";
+            const delivery = line.delivery ? `以${line.delivery}的语气` : "";
+            return `${speaker}${offscreen}${delivery}说：“${line.text}”。`;
+        };
+        const beats = executionTimeline.length
+            ? executionTimeline.map((item, index) => {
+                const matched: string[] = [];
+                nativeDialogueLines.forEach((line, lineIndex) => {
+                    if (usedLineIndices.has(lineIndex)) return;
+                    if (line.start >= item.start && line.start < item.end || (index === executionTimeline.length - 1 && line.start >= item.start)) {
+                        usedLineIndices.add(lineIndex);
+                        matched.push(formatLine(line));
+                    }
+                });
+                const cutTag = index > 0 && item.transition === "cut" ? "切镜，" : "";
+                const body = timelineDescription(item).replace(/[；;]+/g, "。").replace(/。+$/, "");
+                return `Shot ${index + 1}（${item.start}–${item.end}s）：${cutTag}${body}。${matched.length ? ` ${matched.join(" ")}` : ""}`;
+            }).join("\n")
+            : J([sections.action, sections.shotDesign, sections.performance]).replace(/[；;]+/g, "。");
+        const remainingLines = nativeDialogueLines.filter((_, index) => !usedLineIndices.has(index)).map(formatLine).join(" ");
+        const compactSubjects = J(assets.map(asset => hasVisualAnchor && ["Character", "Creature"].includes(asset.type)
+            ? `${asset.name}（外貌与体态承接参考图）`
+            : `${asset.name}（${asset.description ? clean(asset.description, asset.name) : asset.type}）`));
+        const startAnchor = extra.startFrameMediaId
+            ? extra.startFrameAsReference
+                ? "参考图固定外观与构图，动作从本镜起点自然展开。"
+                : "从首帧实际姿态与场景无缝接续，只执行后续动作、微表情与运镜变化，不重复重绘人物五官、服装与环境。"
+            : "";
+        const audioBlock = includeAudio
+            ? [remainingLines, sections.audio || (musicVideo?.audioMode === "generated" ? musicVideo.audioDirection : ""), !musicVideo && !/配乐|音乐|BGM|music/i.test(sections.audio ?? "") ? "仅保留真实人声与现场环境动效，不额外添加背景音乐。" : ""].filter(Boolean).join(" ")
+            : "";
+        sections = {
+            总时长: `${shot.generationDuration ?? shot.duration} 秒`,
+            首帧与动态承接: startAnchor,
+            主体与出场: compactSubjects,
+            分镜与动作时间线: [beats, !executionTimeline.length && remainingLines ? remainingLines : "", sections.combatDesign].filter(Boolean).join("\n"),
+            镜头与空间调度: J([sections.camera, sections.blocking, sections.view, sections.objectInteraction, sections.selectedTechniques]),
+            场景光影与影调: J([sections.lighting, sections.world, sections.look, sections.realism]),
+            ...(audioBlock ? { 声音设计: audioBlock } : {}),
+            成像基底: stylized ? stylizedVisualBrief : compactPhotographicBrief,
+            核心锁定与限制: J([sections.shotConnection, sections.lock, sections.forbiddenChanges, sections.constraints, sections.repair]),
+        };
+    } else if (promptProfile === "conciseVisual") {
+        // ACT: Midjourney 仅保留核心视觉事实，剔除工程元指令、JSON 账本与长基底；由下游蒸馏层转为短英文视觉句。
+        const conciseSubjects = J(assets.map(asset => `${asset.name}${asset.description ? `: ${clean(asset.description, asset.name)}` : ""}`));
+        sections = kind === "video"
+            ? {
+                action: J([sections.action, sections.timeline, sections.shotDesign]),
+                camera: sections.camera,
+                performance: J([shot.performance?.gesture, shot.performance?.timing]),
+                lighting: sections.lighting,
+                repair: sections.repair,
+            }
+            : {
+                subject: conciseSubjects,
+                action: startingImage ? cam.design?.start || sections.action : sections.action,
+                blocking: sections.blocking,
+                camera: sections.camera,
+                lighting: sections.lighting,
+                world: sections.world,
+                look: sections.look,
+                repair: sections.repair,
+            };
+    }
     // 剪辑、声音和叙事仍交各自真实流程，不当作单镜视觉动作；返回待执行项目供导演继续。
     for (const stage of ["edit", "audio", "story"] as const) {
         const planned = techniquePlan(shot, stage);

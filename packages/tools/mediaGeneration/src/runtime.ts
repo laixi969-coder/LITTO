@@ -12,6 +12,23 @@ export { evaluateMotionBudget, type MotionBudgetInput, type MotionBudgetResult }
  */
 export type SkinFinish = "clean" | "natural";
 
+export type PromptProfile = "conciseVisual" | "timelineAV" | "structuredDirector" | "instructionImage";
+
+export function isMidjourneyModel(modelId: string) {
+  return /(?:^|[/_-])midjourney(?:[/_-]|v?\d|niji|$)/i.test(modelId.trim());
+}
+
+export function isTimelineAvModel(modelId: string) {
+  return /(?:^|[/_-])(?:magi[-_.]?2|happy[-_]?wan)(?:$|[/_-])/i.test(modelId.trim());
+}
+
+/** 按目标模型解析提示词出口画像：现有模型默认走原路径，仅 Midjourney 与音画时间轴模型分流。 */
+export function resolvePromptProfile(kind: "image" | "video", modelId: string): PromptProfile {
+  if (isMidjourneyModel(modelId)) return "conciseVisual";
+  if (kind === "video" && isTimelineAvModel(modelId)) return "timelineAV";
+  return kind === "video" ? "structuredDirector" : "instructionImage";
+}
+
 /** 只用于风格/做旧启发式判断；原始正文与负面约束仍原样发送。 */
 export function positivePromptText(prompt: string) {
   const authored = /REQUEST:\s*([\s\S]*?)(?=\n[A-Z][A-Z0-9]{3,}:|$)/.exec(prompt)?.[1] ?? prompt;
@@ -33,6 +50,16 @@ export const stylizedVisualBrief = "保持既定风格化画法（stylized）、
 export const characterPerformanceDirection = "依本镜节拍表演，先让角色接收到声音、视线或接触，再按既定意图回应。脸部可读景别以眉眼、鼻翼、喉结与嘴角的克制物理变化承载情绪，视线按目标自然转移不死盯镜头；对话与近景肢体默认不过胸或自然垂放画外，武打与剧情指定大动作按原设计执行。表情、握力或重心可先后释放，承接未完成的姿势；台词、乐句、动作落点与既定停顿同步，保持选定媒介的动作幅度、节奏和有意静止，不添动作、台词或切镜。";
 
 export const photographicVisualBrief = "保持既定媒介、身份、年龄、造型、场景光色与剧情状态，用户最新明确限制优先于旧草案。写实摄影中人物和环境共享可信的光源、遮挡与接触阴影，受光随位置和朝向自然变化；空间有前后层次，主体清晰可辨，背景按景深保留合理细节。皮肤、头发、衣料、建筑与环境各有符合景别的细节和反光；保留自然肤色差异与柔和高光，不靠磨皮、粗毛孔、脏污、雾化或过度锐化制造真实感。未明确选择时不添加可见噪点、胶片颗粒、彩噪、压缩块或随机纹理闪烁；自然细微纹理不等于噪点，不能以降噪为由抹平材质。用户选择明亮手机Vlog时保留通透日光、自然肤色、柔和阴影和生活化持机视点，不强制暗调、硬光或全哑光皮肤。";
+
+/** 精简正向写实基底：给 Magi-2 / HappyWan 等音画时间轴模型，保质感且不挤占动作与时序注意力。 */
+export const compactPhotographicBrief = "写实实拍质感，人物与环境共享统一真实光源与接触阴影，皮肤、发丝、织物与环境材质各自呈现符合景别的自然纹理与柔和高光，服饰与场景干净完整，曝光与景深自然过渡。";
+
+/** 微胶囊正向光学词：给 Midjourney 等短提示词视觉模型，纯正向且置尾，避免否定词反向触发。 */
+export function microPhotographicCues(skinFinish: SkinFinish = "clean") {
+  return skinFinish === "natural"
+    ? "natural skin texture with subtle sheen, stray hair strands, tactile fabric weave, grounded contact shadows"
+    : "clean natural skin texture, fine hair detail, crisp fabric weave, soft optical highlight rolloff";
+}
 
 export const skinFinishes: Record<SkinFinish, string> = {
   clean:

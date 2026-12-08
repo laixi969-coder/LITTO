@@ -81,7 +81,7 @@ export async function fetchProviderModels({ apiUrl, protocol, apiKey }: { apiUrl
       if (routerModel && (!routerModel.architecture?.input_modalities.includes("text")
         || routerModel.architecture.output_modalities.length !== 1 || routerModel.architecture.output_modalities[0] !== "text")) continue;
       if (url.hostname === "api.atlascloud.ai" && item.output_modalities && !item.output_modalities.includes("text")) continue;
-      if (["api.atlascloud.ai", "easyrouter.io"].includes(url.hostname) && /embed|whisper|tts|dall-e|image|moderation|audio|realtime|transcribe|rerank|speech|video|sora|seedance|seedream|pixverse|veo|kling|wan\d|wan-|minimax-h3|happyhorse|nano.?banana/i.test(id)) continue;
+      if (["api.atlascloud.ai", "easyrouter.io"].includes(url.hostname) && /embed|whisper|tts|dall-e|image|moderation|audio|realtime|transcribe|rerank|speech|video|sora|seedance|seedream|pixverse|veo|kling|wan\d|wan-|minimax-h3|happyhorse|happywan|magi-2|nano.?banana/i.test(id)) continue;
       models.set(id, { id, label: item.display_name || item.displayName || (openRouter || tokenHub ? item.name : undefined) || id,
         createdAt: item.releaseDate ?? item.release_date ?? item.createdAt ?? item.created_at ?? item.created ?? undefined,
         contextWindow: openRouter ? routerModel?.context_length ?? undefined : item.inputTokenLimit,

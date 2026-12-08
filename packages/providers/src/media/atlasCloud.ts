@@ -39,7 +39,15 @@ async function uploadMedia(context: ProviderContext, input: MediaInput, signal: 
 }
 
 function uploadImage(context: ProviderContext, input: MediaInput, signal: AbortSignal) {
-  return uploadMedia(context, input, signal, ["image/png", "image/jpeg", "image/webp"], 10 * 1024 * 1024);
+  return uploadMedia(context, input, signal, ["image/png", "image/jpeg", "image/webp"], 30 * 1024 * 1024);
+}
+
+function uploadVideo(context: ProviderContext, input: MediaInput, signal: AbortSignal) {
+  return uploadMedia(context, input, signal, ["video/mp4", "video/quicktime"], 200 * 1024 * 1024);
+}
+
+function uploadAudio(context: ProviderContext, input: MediaInput, signal: AbortSignal) {
+  return uploadMedia(context, input, signal, ["audio/wav", "audio/mpeg"], 15 * 1024 * 1024);
 }
 
 const seedAudioModes: Record<string, { label: string; input: NonNullable<ProviderModel["audioInput"]> }> = {
@@ -199,9 +207,34 @@ async function generateSynced(context: ProviderContext, request: ImageRequest | 
 
 export default {
   resumeMedia,
-  id: "atlasCloud", label: "Atlas Cloud", version: "1.5.0", rules,
-  readme: "Seed Audio 1.5 支持按文本或参考视频制作配音、旁白及配乐，指定音色时按角色顺序提交 1–6 段参考音，可请求分轨。支持同步图片、视频和独立音频模型。音频模型选择后读取官方参数定义，包括音色、语速、格式和采样率；音乐可通过 audioParameters 填写模型定义中的 lyrics、instrumental 等标量参数。音频任务通过 generateAudio 提交并自动轮询，转录及歌词文本模型不列为音频文件生成。Midjourney 8.1/8.2 支持文生图、图生图和图生视频，每次返回 4 个结果；节点默认显示第一个。复杂参考、分层和多镜头模型需单独适配。本地参考图自动上传。\n\n[音频文档](https://www.atlascloud.ai/docs/models/audio)",
+  id: "atlasCloud", label: "Atlas Cloud", version: "1.6.0", rules,
+  readme: "Seed Audio 1.5 支持按文本或参考视频制作配音、旁白及配乐，指定音色时按角色顺序提交 1–6 段参考音，可请求分轨。支持同步图片、视频和独立音频模型。MAGI-2 支持 5–30 秒原生音视频同步（文生、首尾帧及最多 10 图/5 视频/5 音频全模态参考）；HappyWan 支持 2–45 秒 480p/720p/1080p 音画可选生成（文生、首尾帧及最多 50 图/10 视频/10 音频全模态参考，提示词以「图1/视频1/音频1」指代参考）。Midjourney 8.1/8.2 支持文生图、图生图和图生视频，每次返回 4 个结果；节点默认显示第一个。本地参考素材自动上传。\n\n[音频文档](https://www.atlascloud.ai/docs/models/audio)",
   models: [
+    { id: "sand-ai/magi-2/text-to-video", label: "MAGI-2 文生视频", type: "video",
+      mode: ["text"], audio: true, nativeDialogue: true,
+      videoRatios: ["16:9", "9:16", "21:9", "4:3", "3:4", "1:1"],
+      durationResolutionMap: [{ duration: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: [] }] },
+    { id: "sand-ai/magi-2/image-to-video", label: "MAGI-2 首尾帧视频", type: "video",
+      mode: ["singleImage", "endFrameOptional"], audio: true, nativeDialogue: true,
+      durationResolutionMap: [{ duration: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: [] }] },
+    { id: "sand-ai/magi-2/reference-to-video", label: "MAGI-2 全模态参考视频", type: "video",
+      mode: [["imageReference:10"], ["imageReference:10", "videoReference:5"], ["imageReference:10", "audioReference:5"], ["imageReference:10", "videoReference:5", "audioReference:5"], ["videoReference:5"], ["audioReference:5"], ["videoReference:5", "audioReference:5"]],
+      audio: true, nativeDialogue: true,
+      videoRatios: ["16:9", "9:16", "21:9", "4:3", "3:4", "1:1"],
+      durationResolutionMap: [{ duration: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: [] }] },
+    { id: "alibaba/happywan/text-to-video", label: "HappyWan 文生视频", type: "video",
+      mode: ["text"], audio: "optional", nativeDialogue: true,
+      videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+      durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "alibaba/happywan/image-to-video", label: "HappyWan 首尾帧视频", type: "video",
+      mode: ["singleImage", "endFrameOptional"], audio: "optional", nativeDialogue: true,
+      videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+      durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "alibaba/happywan/reference-to-video", label: "HappyWan 全模态参考视频", type: "video",
+      mode: [["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]],
+      audio: "optional", nativeDialogue: true,
+      videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+      durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], resolution: ["480p", "720p", "1080p"] }] },
     { id: "minimax/h3-developer/reference-to-video", label: "MiniMax H3 Developer 图片参考生视频", type: "video",
       mode: [["imageReference:9"]], audio: true, nativeDialogue: true,
       videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
@@ -236,7 +269,7 @@ export default {
     // ACT: 只导入已映射请求参数的型号，多参考、视频编辑与分层任务须按各自协议接入。
     const catalogue: AtlasModel[] = result.data.filter(item => item.display_console === true && typeof item.model === "string" && (
       item.type === "Image" && (/^midjourney\/v8\.[12]\/(?:text-to-image|image-to-image)$/.test(item.model) || /^bytedance\/seedream-v[\d.]+(?:-(?:lite|flash|pro))?(?:\/(?:edit|text-to-image))?$/.test(item.model) || /^openai\/gpt-image-2(?:\.\d)?(?:-[a-z]+)?\/(text-to-image|edit|image-to-image)$/.test(item.model) || /^google\/nano-banana-[\d.]+(?:-lite|-pro)?(?:-developer)?\/(text-to-image|edit)$/.test(item.model) || /^microsoft\/mai-image-[\d.]+(?:-[a-z]+)?\/(text-to-image|edit)$/.test(item.model))
-      || item.type === "Video" && (/^midjourney\/v8\.[12]\/image-to-video$/.test(item.model) || /^kwaivgi\/kling-v(?:2\.6|3\.0)-(pro|std)\/(text|image)-to-video$/.test(item.model) || /^bytedance\/seedance-[\w.-]+\/(text|image)-to-video$/.test(item.model) || /^minimax\/h3-[a-z-]+\/(text|image)-to-video$/.test(item.model) || /^alibaba\/wan-[\d.]+(?:-prime)?\/(text|image)-to-video$/.test(item.model) || item.model === "minimax/h3-developer/reference-to-video" || item.model === "sync/lipsync-v3")
+      || item.type === "Video" && (/^midjourney\/v8\.[12]\/image-to-video$/.test(item.model) || /^sand-ai\/magi-2\/(?:text|image|reference)-to-video$/.test(item.model) || /^alibaba\/happywan\/(?:text|image|reference)-to-video$/.test(item.model) || /^kwaivgi\/kling-v(?:2\.6|3\.0)-(pro|std)\/(text|image)-to-video$/.test(item.model) || /^bytedance\/seedance-[\w.-]+\/(text|image)-to-video$/.test(item.model) || /^minimax\/h3-[a-z-]+\/(text|image)-to-video$/.test(item.model) || /^alibaba\/wan-[\d.]+(?:-prime)?\/(text|image)-to-video$/.test(item.model) || item.model === "minimax/h3-developer/reference-to-video" || item.model === "sync/lipsync-v3")
       || item.type === "Audio" && (item.model.startsWith("bytedance/seed-audio-1.5/") ? Object.hasOwn(seedAudioModes, item.model) : !/asr|stt|transcri|lyrics-generation|voice-clon|voice-design/i.test(item.model))
     )).map(item => ({ id: item.model, label: item.displayName || item.model, type: item.type.toLowerCase(),
       ...(item.price && (item.price.actual?.base_price != null || item.price.origin?.base_price != null) ? { price: JSON.stringify({ actual: item.price.actual?.base_price, origin: item.price.origin?.base_price }) } : {}),
@@ -253,6 +286,36 @@ export default {
         Object.assign(model, video
           ? { mode: ["singleImage"], audio: false, durationResolutionMap: [{ duration: [5], resolution: ["480p", "720p"] }] }
           : { mode: editing ? ["singleImage"] : ["text"], imageSizes: ["标准", "2K"], imageRatios: ["1:1", "9:16", "16:9", "4:3", "3:4", "2:3", "3:2", "9:21", "21:9"] });
+        models.push(model);
+        continue;
+      }
+      if (/^sand-ai\/magi-2\/(?:text|image|reference)-to-video$/.test(model.id)) {
+        const durations = Array.from({ length: 26 }, (_, i) => i + 5);
+        const isImage = model.id.endsWith("/image-to-video");
+        const isReference = model.id.endsWith("/reference-to-video");
+        Object.assign(model, {
+          mode: isImage ? ["singleImage", "endFrameOptional"]
+            : isReference ? [["imageReference:10"], ["imageReference:10", "videoReference:5"], ["imageReference:10", "audioReference:5"], ["imageReference:10", "videoReference:5", "audioReference:5"], ["videoReference:5"], ["audioReference:5"], ["videoReference:5", "audioReference:5"]]
+            : ["text"],
+          audio: true, nativeDialogue: true,
+          ...(isImage ? {} : { videoRatios: ["16:9", "9:16", "21:9", "4:3", "3:4", "1:1"] }),
+          durationResolutionMap: [{ duration: durations, resolution: [] }],
+        });
+        models.push(model);
+        continue;
+      }
+      if (/^alibaba\/happywan\/(?:text|image|reference)-to-video$/.test(model.id)) {
+        const durations = Array.from({ length: 44 }, (_, i) => i + 2);
+        const isImage = model.id.endsWith("/image-to-video");
+        const isReference = model.id.endsWith("/reference-to-video");
+        Object.assign(model, {
+          mode: isImage ? ["singleImage", "endFrameOptional"]
+            : isReference ? [["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]]
+            : ["text"],
+          audio: "optional", nativeDialogue: true,
+          videoRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+          durationResolutionMap: [{ duration: durations, resolution: ["480p", "720p", "1080p"] }],
+        });
         models.push(model);
         continue;
       }
@@ -426,7 +489,77 @@ export default {
       // ACT: 官方cut_off仅裁至较短素材，不循环、不变速；保持已生成镜头与原曲节奏。
       return generate(this, "video", { model: request.model, video_url: videoUrl, audio_url: audioUrl, sync_mode: "cut_off" }, signal);
     }
+    if (/^sand-ai\/magi-2\/(?:text|image|reference)-to-video$/.test(request.model)) {
+      if (request.mode === "singleImage" && request.images?.length === 1 && !request.firstFrame) request = { ...request, firstFrame: request.images[0], images: [] };
+      const prompt = request.prompt.trim();
+      if (!prompt || Array.from(prompt).length > 15000) throw new Error("MAGI-2 提示词须为 1–15000 字符");
+      if (request.cameraTrajectory || request.watermark) throw new Error("MAGI-2 当前协议不支持数值相机轨迹或水印");
+      const duration = request.duration ?? 5;
+      if (!Number.isInteger(duration) || duration < 5 || duration > 30) throw new Error("MAGI-2 视频时长须为 5 至 30 秒整数");
+      const allowedRatios = ["16:9", "9:16", "21:9", "4:3", "3:4", "1:1"];
+      const signal = AbortSignal.any([AbortSignal.timeout(30 * 60_000), ...(this.signal ? [this.signal] : [])]);
+      if (request.model.endsWith("/text-to-video")) {
+        if (request.firstFrame || request.lastFrame || request.images?.length || request.videos?.length || request.audios?.length) throw new Error("MAGI-2 文生视频不能附带参考素材");
+        const ratio = request.ratio || "16:9";
+        if (!allowedRatios.includes(ratio)) throw new Error("MAGI-2 不支持此画幅");
+        return generate(this, "video", { model: request.model, prompt, duration, aspect_ratio: ratio }, signal);
+      }
+      if (request.model.endsWith("/image-to-video")) {
+        if (!request.firstFrame || request.images?.length || request.videos?.length || request.audios?.length) throw new Error("MAGI-2 首尾帧视频需要首帧（可选尾帧），不支持其他参考列表");
+        if (request.ratio) await this.tool.assertAspectRatio(request.firstFrame, request.ratio);
+        const body: Record<string, unknown> = { model: request.model, prompt, image: await uploadImage(this, request.firstFrame, signal), duration };
+        if (request.lastFrame) body.last_image = await uploadImage(this, request.lastFrame, signal);
+        return generate(this, "video", body, signal);
+      }
+      const images = request.images ?? [], videos = request.videos ?? [], audios = request.audios ?? [];
+      if (request.firstFrame || request.lastFrame) throw new Error("MAGI-2 全模态参考视频请通过参考列表传入素材，不使用首尾帧槽位");
+      if (!images.length && !videos.length && !audios.length) throw new Error("MAGI-2 全模态参考视频至少需要 1 项参考图片、视频或音频");
+      if (images.length > 10 || videos.length > 5 || audios.length > 5) throw new Error("MAGI-2 全模态参考上限为 10 张图、5 段视频、5 段音频");
+      const ratio = request.ratio || "16:9";
+      if (!allowedRatios.includes(ratio)) throw new Error("MAGI-2 不支持此画幅");
+      const body: Record<string, unknown> = { model: request.model, prompt, duration, aspect_ratio: ratio };
+      if (images.length) body.reference_images = await Promise.all(images.map(item => uploadImage(this, item, signal)));
+      if (videos.length) body.reference_videos = await Promise.all(videos.map(item => uploadVideo(this, item, signal)));
+      if (audios.length) body.reference_audios = await Promise.all(audios.map(item => uploadAudio(this, item, signal)));
+      return generate(this, "video", body, signal);
+    }
+    if (/^alibaba\/happywan\/(?:text|image|reference)-to-video$/.test(request.model)) {
+      if (request.mode === "singleImage" && request.images?.length === 1 && !request.firstFrame) request = { ...request, firstFrame: request.images[0], images: [] };
+      const prompt = request.prompt.trim();
+      if (!prompt || Array.from(prompt).length > 20000) throw new Error("HappyWan 提示词须为 1–20000 字符");
+      if (request.cameraTrajectory) throw new Error("HappyWan 当前协议不支持数值相机轨迹");
+      const duration = request.duration ?? 5;
+      if (!Number.isInteger(duration) || duration < 2 || duration > 45) throw new Error("HappyWan 视频时长须为 2 至 45 秒整数");
+      const resolution = (request.resolution || "1080p").toLowerCase();
+      if (!["480p", "720p", "1080p"].includes(resolution)) throw new Error("HappyWan 分辨率须为 480p、720p 或 1080p");
+      const allowedRatios = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+      if (request.ratio && !allowedRatios.includes(request.ratio)) throw new Error("HappyWan 不支持此画幅");
+      const generateAudio = request.generateAudio ?? false;
+      const signal = AbortSignal.any([AbortSignal.timeout(30 * 60_000), ...(this.signal ? [this.signal] : [])]);
+      if (request.model.endsWith("/text-to-video")) {
+        if (request.firstFrame || request.lastFrame || request.images?.length || request.videos?.length || request.audios?.length) throw new Error("HappyWan 文生视频不能附带参考素材");
+        return generate(this, "video", { model: request.model, prompt, resolution, duration, aspect_ratio: request.ratio || "16:9", generate_audio: generateAudio, watermark: request.watermark ?? false }, signal);
+      }
+      if (request.model.endsWith("/image-to-video")) {
+        if ((!request.firstFrame && !request.lastFrame) || request.images?.length || request.videos?.length || request.audios?.length) throw new Error("HappyWan 首尾帧视频需要首帧或尾帧，不支持其他参考列表");
+        if (request.firstFrame && request.ratio) await this.tool.assertAspectRatio(request.firstFrame, request.ratio);
+        const body: Record<string, unknown> = { model: request.model, prompt, resolution, duration, aspect_ratio: request.ratio || "auto", generate_audio: generateAudio, watermark: request.watermark ?? false };
+        if (request.firstFrame) body.image = await uploadImage(this, request.firstFrame, signal);
+        if (request.lastFrame) body.last_image = await uploadImage(this, request.lastFrame, signal);
+        return generate(this, "video", body, signal);
+      }
+      const images = request.images ?? [], videos = request.videos ?? [], audios = request.audios ?? [];
+      if (request.firstFrame || request.lastFrame) throw new Error("HappyWan 全模态参考视频请通过参考列表传入素材，不使用首尾帧槽位");
+      if (!images.length && !videos.length && !audios.length) throw new Error("HappyWan 全模态参考视频至少需要 1 项参考图片、视频或音频");
+      if (images.length > 50 || videos.length > 10 || audios.length > 10) throw new Error("HappyWan 全模态参考上限为 50 张图、10 段视频、10 段音频");
+      const body: Record<string, unknown> = { model: request.model, prompt, resolution, duration, aspect_ratio: request.ratio || "auto", generate_audio: generateAudio, watermark: request.watermark ?? false };
+      if (images.length) body.reference_images = await Promise.all(images.map(item => uploadImage(this, item, signal)));
+      if (videos.length) body.reference_videos = await Promise.all(videos.map(item => uploadVideo(this, item, signal)));
+      if (audios.length) body.reference_audios = await Promise.all(audios.map(item => uploadAudio(this, item, signal)));
+      return generate(this, "video", body, signal);
+    }
     if (/^midjourney\/v8\.[12]\/image-to-video$/.test(request.model)) {
+      if (!request.prompt.trim() || request.prompt.length > 1024) throw new Error("Midjourney 提示词须为 1–1024 字符");
       if (!request.firstFrame || request.lastFrame || request.images?.length || request.videos?.length || request.audios?.length || request.cameraTrajectory || request.negativePrompt || request.seed !== undefined || request.watermark || request.generateAudio) throw new Error("Midjourney 图生视频仅支持一张首帧，不支持其他参考、声音或水印");
       if (request.mode !== undefined && request.mode !== "singleImage") throw new Error("Midjourney 仅支持首帧视频");
       if (request.duration !== undefined && request.duration !== 5 || request.resolution && !["480p", "720p"].includes(request.resolution)) throw new Error("Midjourney 视频时长为 5 秒，分辨率支持 480p 或 720p");

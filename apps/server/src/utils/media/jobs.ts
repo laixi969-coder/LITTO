@@ -3,14 +3,14 @@ import { compileVisualModifiers } from "@toonflow/tools-scaffold/runtime";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, realpathSync } from "@toonflow/file";
 import type { MediaGenerationRequest } from "@toonflow/tools-scaffold/runtime";
-import { photographicVisualBrief, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
+import { compactPhotographicBrief, microPhotographicCues, photographicVisualBrief, resolvePromptProfile, stylizedVisualBrief } from "@toonflow/tool-media-generation/runtime";
 import type { ProviderTask } from "@toonflow/providers";
 import type { GenRequest, GenResult } from "@/lib/cloud";
 import { cloud } from "@/lib/cloud";
 import { authEnabled, currentTenant, tenantStore } from "@/utils/tenant";
 import { resolveWorkspaceDirectory } from "@/utils/workspace";
 import { resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
-import { assertPromptPolicy, compileShotSpec, generateMediaDirect, listMediaModels, readReference, validateCameraRequest, withPhotographicBaseline, withHumanPerformance, prepareVisualModifiers, prepareVideoStoryboard } from "@/utils/media/generation";
+import { assertPromptPolicy, compileShotSpec, generateMediaDirect, listMediaModels, readReference, readSkinFinish, validateCameraRequest, withPhotographicBaseline, withHumanPerformance, prepareVisualModifiers, prepareVideoStoryboard } from "@/utils/media/generation";
 import { assertMediaModelSelection, assertModelSelection, isSelectedModel, routeImageEditModel } from "@/utils/modelSelection";
 import { applyMediaQuality } from "@/utils/media/quality";
 import { assertMultiShotCapability } from "@/utils/media/shotCapabilities";
@@ -43,18 +43,101 @@ function promptLimit(kind: "image" | "video", providerId: string, modelId: strin
   if (kind === "video" && providerId === "meta" && modelId === "MiniMax-H3") return 10000;
   if (kind === "video" && providerId === "apiMart" && modelId === "kling-v3") return 2500;
   if (kind === "video" && providerId === "atlasCloud" && modelId === "kwaivgi/kling-v3.0-std/image-to-video") return 2500;
+  if (kind === "video" && providerId === "atlasCloud" && modelId.startsWith("sand-ai/magi-2/")) return 15000;
+  if (kind === "video" && providerId === "atlasCloud" && modelId.startsWith("alibaba/happywan/")) return 20000;
+  if (kind === "video" && providerId === "bailian" && /^happywan(?:-prime)?/.test(modelId)) return 20000;
   if (kind === "video" && providerId === "kling") return 2500;
   if (kind === "video" && providerId === "vidu") return 20000;
 }
 
+function stripConciseBoilerplate(prompt: string) {
+  return prompt
+    .replace(/^[ \t]*SKIN\s*[:：]\s*(?:clean|natural)[ \t]*\r?\n?/gim, "")
+    .replace(/PHOTOGRAPHICBASELINE[\s\S]*?(?:\n\n|$)/g, "")
+    .replace(/^HUMANPERFORMANCE:.*(?:\r?\n)?/gim, "")
+    .replace(/^MOTIONTIMING:.*(?:\r?\n)?/gim, "")
+    .replace(/^CONTINUITYCONTEXT:.*(?:\r?\n)?/gim, "")
+    .replace(/^STYLEONLY:.*(?:\r?\n)?/gim, "")
+    .replace(/^WARDROBELOCK.*(?:\r?\n)?/gim, "")
+    .replace(/^[ \t]*【[^】]+】[ \t]*/gm, "")
+    .replace(/^[ \t]*(?:SHOTSPEC|SUBJECT|ACTION|BLOCKING|CAMERA|LIGHTING|WORLD|LOOK|REPAIR|ERA|CAST|PERFORMANCE)\s*[:：]\s*/gim, "")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+}
+
+/**
+ * 为 Midjourney 等短注意力视觉模型蒸馏精炼英文自然句（图 25–45 词，图生视频 15–30 词）。
+ * 已是简洁纯英文短句时原样放行；无对话模型时回退确定性去噪，超过 1024 硬上限仍明确报错。
+ */
+export async function distillConcisePrompt(
+  directory: string,
+  kind: "image" | "video",
+  prompt: string,
+  options: { hasReference?: boolean; stylized?: boolean } = {},
+): Promise<{ prompt: string; distilled: boolean }> {
+  const skinFinish = readSkinFinish(prompt);
+  const stylized = options.stylized ?? isStylizedPrompt(prompt);
+  const stripped = stripConciseBoilerplate(prompt);
+  const hasCjk = /[\u4e00-\u9fff]/.test(stripped);
+  const hasMarkup = /【[^】]+】|^[A-Z][A-Z0-9_ ]{2,}:/m.test(prompt);
+  const sweetLimit = kind === "video" ? 180 : 260;
+  if (!hasCjk && !hasMarkup && stripped.length > 0 && stripped.length <= sweetLimit) {
+    return { prompt: stripped, distilled: false };
+  }
+  const choice = selectedModel("text");
+  if (!choice) {
+    if (!stripped || stripped.length > 1024) {
+      throw Object.assign(new Error("Midjourney 提示词过长（上限 1024 字符，建议 15–45 英文词），请配置对话模型自动精简或手动缩减后重试；未提交生成"), { status: 400 });
+    }
+    return { prompt: stripped, distilled: stripped !== prompt };
+  }
+  const maxChars = kind === "video" ? 280 : 420;
+  const microCues = !stylized && kind === "image" ? microPhotographicCues(skinFinish) : "";
+  const key = createHash("sha256").update(JSON.stringify(["conciseVisual", directory, choice, kind, options.hasReference ?? false, stylized, skinFinish, stripped])).digest("hex");
+  let pending = promptOptimizations.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const configured = getConfiguredModel(choice.providerId, choice.modelId);
+      configured.model.maxOutputTokens = Math.min(configured.model.maxOutputTokens, 512);
+      const systemPrompt = kind === "video"
+        ? `You are a Midjourney v8.2 image-to-video prompt editor. Rewrite the input into 1-2 concise, concrete English sentences (15-30 words, max ${maxChars} characters) describing ONLY motion from the start frame: subject action, pacing, camera movement, and subtle environmental response. Never re-describe static face, hair, clothing, or room details already fixed in the start frame. Never include negative words (no, not, without, avoid, never), CLI flags (--ar, --v, --s), labels, quotes, or explanations. Output only the final prompt.`
+        : `You are a Midjourney v8.2 prompt editor. Distill the input into 1-3 concise, concrete English sentences (25-45 words, max ${maxChars} characters). Put the main subject and pose/action FIRST, then setting/composition, concrete lighting/color palette, and lens/medium.${microCues ? ` For live-action realism, weave 2-3 physical surface cues near the end (e.g., ${microCues}).` : ""} Translate any negative constraints into positive visible facts. Never add invented characters, props, or text. Never include negative words (no, not, without, avoid, never), buzzwords (8K, masterpiece, hyperrealistic), CLI flags (--ar, --v, --s), section labels, JSON, or explanations. Output only the final prompt.`;
+      const stream = streamAi(configured, {
+        systemPrompt,
+        messages: [{ role: "user", timestamp: Date.now(), content: [{ type: "text", text: stripped || prompt }] }],
+      }, AbortSignal.timeout(60000));
+      for await (const _event of stream) { /* 等待语言模型完成蒸馏 */ }
+      const result = await stream.result();
+      recordTextUsage({ ...result, provider: configured.providerId });
+      if (result.stopReason !== "stop") throw new Error(result.errorMessage || "语言模型未完成 Midjourney 提示词精简");
+      const concise = result.content.filter(part => part.type === "text").map(part => part.text).join("")
+        .trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\s+--[a-z]+\b[^\n]*/gi, "").replace(/\s+/g, " ").trim();
+      if (!concise || concise.length > 1024 || concise.startsWith("```")) throw new Error("Midjourney 精简结果为空或超限");
+      return concise;
+    })();
+    if (promptOptimizations.size >= 100) promptOptimizations.delete(promptOptimizations.keys().next().value!);
+    promptOptimizations.set(key, pending);
+    void pending.catch(() => { if (promptOptimizations.get(key) === pending) promptOptimizations.delete(key); });
+  }
+  try {
+    return { prompt: await pending, distilled: true };
+  } catch (cause) {
+    if (stripped && stripped.length <= 1024) return { prompt: stripped, distilled: stripped !== prompt };
+    throw Object.assign(new Error(`Midjourney 提示词精简失败：${cause instanceof Error ? cause.message : String(cause)}。请手动精简至 15–45 英文词后重试；未提交生成`), { status: 400 });
+  }
+}
+
 export async function optimizeCompiledPrompt(directory: string, sections: Record<string, string>, prompt: string, negativePrompt: string | undefined, limit: number) {
+  const isTimelineAv = "分镜与动作时间线" in sections;
   const suffix = negativePrompt ? `\n画面中不得出现：${negativePrompt}。` : "";
-  if ((withPhotographicBaseline(prompt) + suffix).length <= limit) return prompt;
-  const protectedKeys = new Set(["duration", "creativeIntent", "dialogue", "action", "timeline", "motionTiming", "frameContinuity", "shotConnection", "continuityContext", "shotExecution", "startingFrame", "staging", "shotDesign", "performance", "camera", "lighting", "speechCoverage", "constraints", "lock", "forbiddenChanges", "repair", "selectedTechniques", "combatDesign", "audio", "objectInteraction", "blocking", "adDirection", "reference plan", "Reference binding", "Objective", "Immutable locks", "Target duration", "Timeline", "Audio direction", "Shot execution", "Avoid"]);
+  if ((withPhotographicBaseline(prompt, undefined, isTimelineAv ? "compact" : "full") + suffix).length <= limit) return prompt;
+  const protectedKeys = new Set(["duration", "creativeIntent", "dialogue", "action", "timeline", "motionTiming", "frameContinuity", "shotConnection", "continuityContext", "shotExecution", "startingFrame", "staging", "shotDesign", "performance", "camera", "lighting", "speechCoverage", "constraints", "lock", "forbiddenChanges", "repair", "selectedTechniques", "combatDesign", "audio", "objectInteraction", "blocking", "adDirection", "reference plan", "Reference binding", "Objective", "Immutable locks", "Target duration", "Timeline", "Audio direction", "Shot execution", "Avoid", "参考绑定", "总时长", "首帧与动态承接", "分镜与动作时间线", "声音设计", "核心锁定与限制"]);
   protectedKeys.add("humanPerformance");
   protectedKeys.add("spatialLandmarks");
   protectedKeys.add("visualModifiers");
-  const baseline = isStylizedPrompt(prompt) ? `MEDIUM: ${stylizedVisualBrief}` : `PHOTOGRAPHICBASELINE: ${photographicVisualBrief}`;
+  const baseline = isStylizedPrompt(prompt)
+    ? (isTimelineAv ? `成像基底：${stylizedVisualBrief}` : `MEDIUM: ${stylizedVisualBrief}`)
+    : (isTimelineAv ? `成像基底：${compactPhotographicBrief}` : `PHOTOGRAPHICBASELINE: ${photographicVisualBrief}`);
   // ACT: 优先原文保留已写明的质感与参考职责；空间不足时仍交给视觉背景压缩，避免仅因保护项过长阻塞制作。
   for (const key of ["look", "realism", "opticalTexture", "appearance", "referenceIntent", "references"]) {
     const protectedLength = Object.entries(sections).filter(([name, value]) => value && (protectedKeys.has(name) || name === key)).reduce((sum, [name, value]) => sum + name.length + value.length + 3, 0);
@@ -145,14 +228,27 @@ export async function enqueueMedia(directory: string, kind: "image" | "video", r
     request = prepareVideoStoryboard(prepareVisualModifiers(request, model), model);
     if (!request.prompt.trim()) throw Object.assign(new Error("独立素材须提供生成提示词或有效的工坊设置"), { status: 400 });
     if (kind === "video" && model.lipSync) speechSyncInputs = await validateSpeechInputs(directory, request);
-    // 入队前编译镜头规格并补写实基底：让任务记录里的 compiled_prompt 与实际发送内容一致。
+    // 入队前编译镜头规格并按目标模型画像出口适配：让任务记录里的 compiled_prompt 与实际发送内容一致。
+    const promptProfile = resolvePromptProfile(kind, request.modelId);
     const spec = isDirectorPrompt(request.prompt) ? "" : compileShotSpec(request.shotSpec);
     let prompt = spec ? `${spec}\n\n${request.prompt}` : request.prompt;
     const medium = linkedProjectId && api.scoped(tenant.workspaceId).list("worlds", { projectId: linkedProjectId })[0]?.realism;
     if (medium && isStylizedPrompt(prompt, medium) && !isStylizedPrompt(prompt)) {
       prompt = isDirectorPrompt(prompt) ? prompt.replace("【画面质感与光影】", `【画面质感与光影】\n${medium}`) : `画面媒介：${medium}\n${prompt}`;
     }
-    request = { ...request, prompt: withPhotographicBaseline(kind === "video" ? withHumanPerformance(prompt) : prompt) };
+    if (promptProfile === "conciseVisual") {
+      const distilled = await distillConcisePrompt(directory, kind, prompt, {
+        hasReference: Boolean(request.firstFrame || request.images?.length),
+        stylized: isStylizedPrompt(prompt, medium || ""),
+      });
+      prompt = distilled.prompt;
+      if (prompt.length > 1024) throw Object.assign(new Error("Midjourney 提示词须为 1–1024 字符，未提交生成"), { status: 400 });
+    } else if (promptProfile === "timelineAV") {
+      prompt = withPhotographicBaseline(prompt, undefined, "compact");
+    } else {
+      prompt = withPhotographicBaseline(kind === "video" ? withHumanPerformance(prompt) : prompt);
+    }
+    request = { ...request, prompt };
   }
   const projectId = workspaceProject(directory)!;
   // 负面词与种子走独立字段，不拼进提示词正文：拼接后模型只会当作要绘制的文字内容。
@@ -178,8 +274,8 @@ export async function enqueueMedia(directory: string, kind: "image" | "video", r
     if (count) assetReferenceFingerprint = hash.digest("hex");
   }
   // 走位补位也放在入队前：作者没写空间关系时按镜头号取走位板，这样 compiled_prompt 与实发一致。
-  // 正式镜头已在 compile 时冻结；独立素材在入队时冻结，执行时不再读取走位板。
-  if (!production && merged.purpose !== "asset" && !merged.prompt.includes("BLOCKING:")) {
+  // 正式镜头已在 compile 时冻结；独立素材在入队时冻结，执行时不再读取走位板；Midjourney 不前置追加走位长段。
+  if (!production && resolvePromptProfile(kind, merged.modelId) !== "conciseVisual" && merged.purpose !== "asset" && !merged.prompt.includes("BLOCKING:")) {
     const blocking = await blockingLine(directory, merged.outputName, { scope: blockingScope });
     if (blocking) merged.prompt = `${blocking}\n\n${merged.prompt}`;
   }
@@ -387,7 +483,8 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
     sections[key] = layout;
     result.compiled.prompt += `\n${key.toUpperCase()}: ${layout}`;
   }
-  if (kind === "video" && !shot.assetIds?.length && shot.visibleAssetIds == null) {
+  const promptProfile = resolvePromptProfile(kind, request.modelId);
+  if (kind === "video" && promptProfile === "structuredDirector" && !shot.assetIds?.length && shot.visibleAssetIds == null) {
     // 没有出镜清单的旧镜头只按原始动作识别人物，避免编译模板把产品空镜误判为人物。
     result.compiled.prompt = withHumanPerformance(result.compiled.prompt, shot.action ?? "");
     const direction = /^HUMANPERFORMANCE: (.+)$/m.exec(result.compiled.prompt)?.[1];
@@ -399,6 +496,15 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
     // 正式请求保留结构化修饰供指纹重算；后台发送的是编译后的正文。
     result.compiled.prompt = compileVisualModifiers(result.compiled.prompt, request.visualModifiers, timeline);
     result.compiled.sections.visualModifiers = compileVisualModifiers("", request.visualModifiers, timeline);
+  }
+  if (promptProfile === "conciseVisual") {
+    const world = scope.list("worlds", { projectId: shot.projectId })[0];
+    const distilled = await distillConcisePrompt(directory, kind, result.compiled.prompt, {
+      hasReference: result.compiled.inputs.some(ref => ref.sent),
+      stylized: isStylizedPrompt(result.compiled.prompt, world?.realism ?? ""),
+    });
+    result.compiled.prompt = distilled.prompt;
+    if (distilled.distilled) result.compiled.warnings.push("已按 Midjourney 精炼视觉画像蒸馏为短英文提示词（主体前置、去工程标签与否定词）；请核对预览结果。");
   }
   const limit = promptLimit(kind, request.providerId, request.modelId, request.mode, request.generateAudio);
   if (limit) {

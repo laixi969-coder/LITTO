@@ -4,7 +4,7 @@ import { mkdir, readFile } from "@toonflow/file";
 import type { FfprobeData } from "@toonflow/ffmpeg/types";
 import { Router } from "express";
 import { z } from "zod";
-import { audioGenerationSchema, imageGenerationSchema, videoGenerationSchema } from "@toonflow/tool-media-generation/runtime";
+import { audioGenerationSchema, imageGenerationSchema, isMidjourneyModel, videoGenerationSchema } from "@toonflow/tool-media-generation/runtime";
 import { videoStoryboardSchema, compileVideoStoryboard, visualModifiersSchema, compileVisualModifiers } from "@toonflow/tools-scaffold/runtime";
 import { validateFields } from "@/lib/middleware";
 import { success, error } from "@/lib/responseFormat";
@@ -276,12 +276,13 @@ export default Router().post("/", validateFields({
     throw Object.assign(new Error("人物镜头不能只给影调参考：请另传角色定妆图（images）、角色档案（cast）或上一镜末帧（continueFrom）"), { status: 400 });
   }
   // 影调图永远放在最后，STYLEONLY 的「最后一张」才指得准。
+  const conciseVisual = typeof raw.modelId === "string" && isMidjourneyModel(raw.modelId);
   if (typeof styleReference === "string" && mediaType !== "audio") {
     const style = await styleReferenceInput(cwd, styleReference);
     request = {
       ...request,
       images: [...(Array.isArray(request.images) ? request.images : []), style],
-      prompt: `${request.prompt ?? ""}\n\nSTYLEONLY: 最后一张参考图只提供影调、对比、色彩与成像质感，不提供人物身份、服装、场景内容或构图；不得复制其中的人物与地点。`,
+      ...(conciseVisual ? {} : { prompt: `${request.prompt ?? ""}\n\nSTYLEONLY: 最后一张参考图只提供影调、对比、色彩与成像质感，不提供人物身份、服装、场景内容或构图；不得复制其中的人物与地点。` }),
     };
   }
   if (mediaType === "video" && typeof continueFrom === "string" && !request.firstFrame) {
@@ -302,7 +303,7 @@ export default Router().post("/", validateFields({
     if (!wardrobe && lowerBodyAction.test(authoredPrompt)) {
       throw Object.assign(new Error("这一镜含人物的下半身动作（蹲下、坐下、起身、走动、奔跑等），但没有服装依据：图生视频会把下装与鞋履省掉，生成后才发现只能整段重做。请二选一——①建 assets/cast/<角色>.json，写清 wardrobe（上衣、下装、鞋履、配饰）并配定妆参考图，用 cast 传入；②在提示词里写一行「WARDROBE: 米白棉麻衬衫、浅蓝直筒牛仔裤、深棕皮质凉鞋」"), { status: 400 });
     }
-    request = { ...request, prompt: withWardrobeLock(String(request.prompt ?? ""), wardrobe) };
+    if (!conciseVisual) request = { ...request, prompt: withWardrobeLock(String(request.prompt ?? ""), wardrobe) };
   }
 
   const parsed = (mediaType === "image" ? imageGenerationSchema : mediaType === "audio" ? audioGenerationSchema : videoGenerationSchema).safeParse(request, validationOptions());

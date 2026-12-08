@@ -38,11 +38,79 @@ const reviewedCapabilities: ReviewedCapability[] = [
     sources: [{ url: "repository:packages/providers/src/media/gen3c.ts", summary: "已核对当前适配器只提交首帧及连续数值相机轨迹，不执行逐请求文本切镜指令。" }],
     reason: "当前适配器为单镜头相机轨迹生成，未接入内部切镜。",
   },
+  {
+    providerId: "atlasCloud", modelId: "sand-ai/magi-2/text-to-video", providerVersion: "1.6.0",
+    implementationRevision: "baf9c4e14da6271a7223cc7f6552826a7b6450ebe94256fafe233a17032b5975",
+    endpoints: ["https://api.atlascloud.ai/api/v1", "https://api.atlascloud.ai"],
+    modes: ["text"], state: "supported",
+    sources: [{ url: "https://static.atlascloud.ai/model/schema/sand-ai-magi-2-text-to-video.json", summary: "MAGI-2 支持 5–30 秒音画一体生成及最长 15000 字符时间轴提示词，可通过提示词描述多镜切点。" }],
+    reason: "当前适配支持通过时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "atlasCloud", modelId: "sand-ai/magi-2/image-to-video", providerVersion: "1.6.0",
+    implementationRevision: "baf9c4e14da6271a7223cc7f6552826a7b6450ebe94256fafe233a17032b5975",
+    endpoints: ["https://api.atlascloud.ai/api/v1", "https://api.atlascloud.ai"],
+    modes: ["singleImage", "endFrameOptional"], state: "supported",
+    sources: [{ url: "https://static.atlascloud.ai/model/schema/sand-ai-magi-2-image-to-video.json", summary: "MAGI-2 首尾帧接口支持 5–30 秒及最长 15000 字符时间轴提示词，可通过提示词描述内部切镜。" }],
+    reason: "当前适配支持通过时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "atlasCloud", modelId: "sand-ai/magi-2/reference-to-video", providerVersion: "1.6.0",
+    implementationRevision: "baf9c4e14da6271a7223cc7f6552826a7b6450ebe94256fafe233a17032b5975",
+    endpoints: ["https://api.atlascloud.ai/api/v1", "https://api.atlascloud.ai"],
+    modes: [["imageReference:10"], ["imageReference:10", "videoReference:5"], ["imageReference:10", "audioReference:5"], ["imageReference:10", "videoReference:5", "audioReference:5"], ["videoReference:5"], ["audioReference:5"], ["videoReference:5", "audioReference:5"]],
+    state: "supported",
+    sources: [{ url: "https://static.atlascloud.ai/model/schema/sand-ai-magi-2-reference-to-video.json", summary: "MAGI-2 全模态参考接口支持 5–30 秒、最多 10 图/5 视频/5 音频与最长 15000 字符时间轴提示词。" }],
+    reason: "当前适配支持通过时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "atlasCloud", modelId: "alibaba/happywan/text-to-video", providerVersion: "1.6.0",
+    implementationRevision: "baf9c4e14da6271a7223cc7f6552826a7b6450ebe94256fafe233a17032b5975",
+    endpoints: ["https://api.atlascloud.ai/api/v1", "https://api.atlascloud.ai"],
+    modes: ["text"], state: "supported",
+    sources: [{ url: "https://static.atlascloud.ai/model/schema/alibaba-happywan-text-to-video.json", summary: "HappyWan 支持 2–45 秒多镜头原生音画视频及最长 20000 字符分镜提示词。" }],
+    reason: "当前适配支持通过分镜时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "atlasCloud", modelId: "alibaba/happywan/image-to-video", providerVersion: "1.6.0",
+    implementationRevision: "baf9c4e14da6271a7223cc7f6552826a7b6450ebe94256fafe233a17032b5975",
+    endpoints: ["https://api.atlascloud.ai/api/v1", "https://api.atlascloud.ai"],
+    modes: ["singleImage", "endFrameOptional"], state: "supported",
+    sources: [{ url: "https://static.atlascloud.ai/model/schema/alibaba-happywan-image-to-video.json", summary: "HappyWan 首尾帧接口支持 2–45 秒及最长 20000 字符分镜提示词。" }],
+    reason: "当前适配支持通过分镜时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "atlasCloud", modelId: "alibaba/happywan/reference-to-video", providerVersion: "1.6.0",
+    implementationRevision: "baf9c4e14da6271a7223cc7f6552826a7b6450ebe94256fafe233a17032b5975",
+    endpoints: ["https://api.atlascloud.ai/api/v1", "https://api.atlascloud.ai"],
+    modes: [["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]],
+    state: "supported",
+    sources: [{ url: "https://static.atlascloud.ai/model/schema/alibaba-happywan-reference-to-video.json", summary: "HappyWan 全模态参考接口支持 2–45 秒、最多 50 图/10 视频/10 音频（按图1/视频1/音频1引用）及最长 20000 字符分镜提示词。" }],
+    reason: "当前适配支持通过分镜时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "bailian", modelId: "happywan", providerVersion: "1.2.0",
+    implementationRevision: "747c9d1d85fd0f6ea2c1f2643b4c5735cee4c2f2f1d30a883d95136641c43921",
+    modes: ["text", "singleImage", "endFrameOptional", ["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]],
+    state: "supported",
+    sources: [{ url: "https://bailian.console.aliyun.com/cn-beijing/model/market/detail/happywan", summary: "百炼 HappyWan 全能视频支持文生、首尾帧及最多 50 图/10 视频/10 音频全模态参考，最长 45 秒、最长 20000 字符多镜分镜提示词。" }],
+    reason: "当前适配支持通过分镜时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
+  {
+    providerId: "bailian", modelId: "happywan-prime", providerVersion: "1.2.0",
+    implementationRevision: "747c9d1d85fd0f6ea2c1f2643b4c5735cee4c2f2f1d30a883d95136641c43921",
+    modes: ["text", "singleImage", "endFrameOptional", ["imageReference:50"], ["imageReference:50", "videoReference:10"], ["imageReference:50", "audioReference:10"], ["imageReference:50", "videoReference:10", "audioReference:10"], ["videoReference:10"], ["audioReference:10"], ["videoReference:10", "audioReference:10"]],
+    state: "supported",
+    sources: [{ url: "https://bailian.console.aliyun.com/cn-beijing/model/market/detail/happywan", summary: "百炼 HappyWan Prime 优速版与 happywan 协议一致，支持 2–45 秒与多镜分镜提示词。" }],
+    reason: "当前适配支持通过分镜时间轴提示词描述内部切镜；不保证逐帧精确切点或成功率。",
+  },
 ];
 
 const researchUrls: Record<string, string[]> = {
   vidu: ["https://platform.vidu.cn/docs/api-reference/video-models/vidu-q4-preview/reference-to-video"],
   volcengine: ["https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh", "https://docs.volcengine.com/docs/ark/seedance-2-5?lang=zh"],
+  atlasCloud: ["https://static.atlascloud.ai/model/schema/sand-ai-magi-2-reference-to-video.json", "https://static.atlascloud.ai/model/schema/alibaba-happywan-reference-to-video.json"],
+  bailian: ["https://bailian.console.aliyun.com/cn-beijing/model/market/detail/happywan"],
 };
 
 export function readMultiShotCapabilities(provider: { id: string; version?: string; implementationRevision?: string }, model: { id: string; mode?: unknown }, baseUrl: unknown): MultiShotCapability[] {
@@ -50,8 +118,8 @@ export function readMultiShotCapabilities(provider: { id: string; version?: stri
   return modes.filter((mode): mode is string | string[] => typeof mode === "string" || Array.isArray(mode) && mode.every(value => typeof value === "string")).map(mode => {
     const entry = reviewedCapabilities.find(item => item.providerId === provider.id && item.modelId === model.id && item.modes.some(value => JSON.stringify(value) === JSON.stringify(mode)));
     const endpoint = typeof baseUrl === "string" ? baseUrl.trim().replace(/\/+$/, "") : "";
-    // Vidu 的适配器对空地址回退官方地址；方舟则要求显式配置地址。
-    const actualEndpoint = endpoint || (provider.id === "vidu" ? "https://api.vidu.cn" : "");
+    // Vidu 与 Atlas Cloud 适配器对空地址回退官方地址；方舟则要求显式配置地址。
+    const actualEndpoint = endpoint || (provider.id === "vidu" ? "https://api.vidu.cn" : provider.id === "atlasCloud" ? "https://api.atlascloud.ai/api/v1" : "");
     const verified = entry && entry.providerVersion === provider.version && entry.implementationRevision === provider.implementationRevision
       && (!entry.endpoints || entry.endpoints.includes(actualEndpoint));
     const identity = { providerId: provider.id, modelId: model.id, mode, providerVersion: provider.version, implementationRevision: provider.implementationRevision };
