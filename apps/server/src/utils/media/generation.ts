@@ -14,7 +14,7 @@ import { createWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { modelAccess } from "@/utils/modelAvailability";
 import { assertMediaModelSelection, isSelectedModel } from "@/utils/modelSelection";
 import { getMediaProvider, listMediaProviders, loadMediaProviderSource } from "@/utils/media/provider";
-import { blockingLine } from "@/utils/media/blocking";
+import { blockingAxisIssue, blockingLine } from "@/utils/media/blocking";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { applyMediaQuality, readMediaAspect } from "@/utils/media/quality";
 import { characterPerformanceDirection, compactPhotographicBrief, isMidjourneyModel, photographicVisualBrief, resolvePromptProfile, skinFinishes, videoMotionTiming, type SkinFinish } from "@toonflow/tool-media-generation/runtime";
@@ -756,8 +756,14 @@ export async function generateMedia(cwd: string, mediaType: "image" | "video" | 
       const promptProfile = resolvePromptProfile(mediaType, model.modelId);
       request = await applyMediaQuality(cwd, mediaType, request, model);
       request = prepareVideoStoryboard(prepareVisualModifiers(request, model), model);
-      const blocking = promptProfile === "conciseVisual" || request.purpose === "asset" || request.prompt.includes("BLOCKING:") ? "" : await blockingLine(cwd, request.outputName, { scope: request.blockingScope });
-      if (blocking) request = { ...request, prompt: `${blocking}\n\n${request.prompt}` };
+      if (request.purpose !== "asset") {
+        const axisError = await blockingAxisIssue(cwd, request.outputName, { scope: request.blockingScope });
+        if (axisError) invalid(axisError);
+        if (promptProfile !== "conciseVisual" && !request.prompt.includes("BLOCKING:")) {
+          const blocking = await blockingLine(cwd, request.outputName, { scope: request.blockingScope });
+          if (blocking) request = { ...request, prompt: `${blocking}\n\n${request.prompt}` };
+        }
+      }
       if (promptProfile === "conciseVisual") {
         const { distillConcisePrompt } = await import("@/utils/media/jobs");
         const spec = compileShotSpec(request.shotSpec);

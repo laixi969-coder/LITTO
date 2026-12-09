@@ -257,8 +257,11 @@ export async function applyMediaQuality(directory: string, kind: "image" | "vide
     const durations = videoDurations(model, value);
     const maximum = durations.at(-1);
     if (maximum) {
-      const duration = request.duration ?? maximum;
-      if (duration < maximum && !request.durationReason?.trim()) throw new Error(`当前分辨率优先生成 ${maximum} 秒；${duration} 秒短段须在 durationReason 写明用户指定、段落收尾或必要拆分/修复依据。正式镜头先同步 generationDuration 与完整执行时间线，此次未提交生成`);
+      const recommendedCap = recommendedSegmentCap(model.modelId, maximum);
+      const defaultDuration = durations.filter(item => item <= recommendedCap).at(-1) ?? maximum;
+      const shortFloor = Math.min(recommendedCap, 10);
+      const duration = request.duration ?? defaultDuration;
+      if (duration < shortFloor && !request.durationReason?.trim()) throw new Error(`当前分辨率推荐按完整剧情段落合段（默认甜区上限 ${recommendedCap} 秒，硬上限 ${maximum} 秒）；${duration} 秒短段须在 durationReason 写明用户指定、段落收尾或必要拆分/修复依据。正式镜头先同步 generationDuration 与完整执行时间线，此次未提交生成`);
       request = { ...request, duration };
     }
   }

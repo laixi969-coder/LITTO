@@ -13,7 +13,8 @@ import { referenceCropSchema } from "./schema.ts";
 import { sampleVideoFrames } from "./mediaInspection.ts";
 import { createHash } from "node:crypto";
 import { cleanVisualDefaults, characterReferenceUse, effectiveLook, lookReferenceBindings } from "./visualDefaults.ts";
-import { statesOf, shotLighting } from "./state.ts";
+import { continuityPredecessor, statesOf, shotLighting } from "./state.ts";
+import { getEdit, resolveClip } from "./nle.ts";
 
 type VisionRequest = { workspaceId: string; projectId: string; actor: string; providerId: string; modelId: string; system: string; prompt: string; frames: { data: Buffer; mime: string }[]; label?: string; signal?: AbortSignal };
 let workspaceVision: ((input: VisionRequest) => Promise<{ text: string; modelId: string; jobId: string }>) | undefined;
@@ -59,7 +60,10 @@ export async function autoObserve(s: Scope, shotId: string, type: "keyframe" | "
   const media = s.get("media", obj.mediaId);
   if (!media) return { used: false, reason: "媒体不可读" };
   const plan = qualityReviewPlan(shot, type);
-  const inspectionKey = model ? createHash("sha256").update(JSON.stringify(["visualTarget9", media.id, media.hash, shotFingerprint(s, shotId, type), model])).digest("hex") : undefined;
+  const previousShot = continuityPredecessor(s, shot);
+  const previousTake = previousShot?.approvedTakeId ? s.get("takes", previousShot.approvedTakeId) : null;
+  const previousMedia = previousTake?.mediaId ? s.get("media", previousTake.mediaId) : null;
+  const inspectionKey = model ? createHash("sha256").update(JSON.stringify(["visualTarget10", media.id, media.hash, shotFingerprint(s, shotId, type), previousMedia?.id ?? null, previousMedia?.hash ?? null, model])).digest("hex") : undefined;
   const cached = inspectionKey && s.list("qc_reports", { targetType: type, targetId: id }, "created_at DESC, rowid DESC")
     .find(report => report.evidence?.vision?.inspectionKey === inspectionKey)?.evidence?.vision;
   if (cached?.used) return { ...cached, reused: true };
@@ -115,11 +119,36 @@ export async function autoObserve(s: Scope, shotId: string, type: "keyframe" | "
       return { used: false, reason: `视频抽帧不可用：${cause instanceof Error ? cause.message : String(cause)}；请人工播放检查` };
     } finally { await rm(directory, { recursive: true, force: true }); }
   } else return { used: false, reason: `尚不支持自动观察 ${media.mime}` };
+  const outputFrameCount = frames.length;
+  let previousTailImageIndex: number | null = null;
+  if (previousShot && previousTake && previousMedia && /^video\/(mp4|webm)$/.test(previousMedia.mime)) {
+    const directory = await mkdtemp(join(tmpdir(), "milimiliPrevTail"));
+    try {
+      const source = join(directory, "prevSource");
+      const tailOutput = join(directory, "prevTail.png");
+      await writeFile(source, await storage.get(previousMedia.storageKey));
+      const prevProbe = await probeFile(source);
+      if (prevProbe?.hasVideo && prevProbe.duration && prevProbe.duration > 0) {
+        const edit = getEdit(s, previousShot.sequenceId, false);
+        const prevClip = edit.clips.find(clip => clip.shotId === previousShot.id && resolveClip(s, clip).mediaId === previousMedia.id);
+        const cutOut = prevClip ? prevClip.in + prevClip.duration * prevClip.speed : prevProbe.duration;
+        const seekAt = Math.max(0, Math.min(cutOut, prevProbe.duration) - 0.1);
+        const extracted = await runCmd("ffmpeg", ["-v", "error", "-ss", String(seekAt), "-i", source, "-frames:v", "1", tailOutput], AbortSignal.timeout(15000));
+        if (extracted.code === 0) {
+          previousTailImageIndex = frames.length;
+          frames.push({ data: await readFile(tailOutput), mime: "image/png" });
+        }
+      }
+    } catch { /* 前镜末帧提取失败不阻断本镜质检 */ }
+    finally { await rm(directory, { recursive: true, force: true }); }
+  }
   const kinds = OBSERVATION_KINDS.filter(kind => kind !== "capability_mismatch");
   const startingState = statesOf(s, shotId).start;
   const visibleIds = (shot.visibleAssetIds ?? shot.assetIds) as string[];
   const assetIds = [...new Set([...visibleIds, ...visibleIds.map(id => startingState.characters[id]?.wardrobeId).filter((id): id is string => !!id)])];
   const assets = assetIds.map(assetId => s.get("assets", assetId)).filter((asset): asset is NonNullable<typeof asset> => !!asset);
+  const expectedCharacters = assets.filter(asset => ["Character", "Creature"].includes(asset.type)).map(asset => ({ id: asset.id, name: asset.name }));
+  const initiallyHiddenNames = (shot.initiallyHiddenAssetIds ?? []).map((id: string) => s.get("assets", id)?.name ?? id);
   const look = effectiveLook(s, shot.projectId, shot.sequenceId, shotId);
   const referenceRoles = [
     ...assets.filter(asset => asset.attributes?.authoritativeReference).map(asset => ({
@@ -142,8 +171,12 @@ export async function autoObserve(s: Scope, shotId: string, type: "keyframe" | "
   const references = [...new Set(referenceRoles.map(reference => reference.mediaId)
     .filter((id): id is string => !!id && /^image\/(png|jpeg|webp)$/.test(s.get("media", id)?.mime ?? "")))].slice(0, 8);
   const input = { workspaceId: s.workspaceId, projectId: shot.projectId, actor, frames, imageMediaIds: references,
-    json: true, label: "qc.observe", system: `Inspect actual film imagery, not prompt quality. First ${frames.length} images are output images; full frames are in temporal order, with additional native-resolution regions indexed in the prompt; remaining images are references. Report only visible defects using ${kinds.join(", ")}. Explicitly count visible limbs and track them through occlusion; duplicated arms/legs or impossible mirror anatomy are anatomy_failure. Compare wardrobe/product length, seams and shape against references and earlier frames; unexplained changes are wardrobe_drift. Check waxy/plastic skin, erased texture, implausible material highlights, exposure and focus, spatial contact, temporal identity/layout drift, performance. Check uniform waxy or oily rendering, erased skin detail and unexplained local color patches. Preserve natural regional skin variation, source-driven highlights, explicit makeup and planned wet states; do not force every face to uniform color or matte roughness. For a keyframe, compare each visible actor to startingFrameReview before later triggers; already looking at the partner cannot prove a planned later look-up was prepared correctly. Record confirmed starting-state conflicts as performance_failure, and missing visual evidence as uncertain. For exposure: night scenes may be dark, but the main subject's face and key subjects must stay readable under plausible scene lighting, including motivated off-camera sources; a fully black frame or a subject buried in unreadable shadow is imaging_failure. Sampled frames cannot prove biomechanics, lip sync or sound quality. Cite frame/time and visible evidence. Separate confirmed visible defects from uncertainty caused by occlusion, missing references, sampling gaps or perspective. Do not treat plausible motion blur, lighting or foreshortening alone as defects. Return JSON {"observations":[{"kind":"...","note":"...","certainty":"defect or uncertain or clear"}]}; Use defect only for a confirmed visible defect, uncertain for insufficient evidence, and clear for normal behavior or absent defects. Normal motion, correct composition and no anomaly must never use defect. Do not claim a complete pass.`,
+    json: true, label: "qc.observe", system: `Inspect actual film imagery, not prompt quality. First ${outputFrameCount} images are output images; full frames are in temporal order, with additional native-resolution regions indexed in the prompt.${previousTailImageIndex !== null ? ` Image index ${previousTailImageIndex} is PREVIOUS_SHOT_TAIL (end frame of the previous approved shot for cross-shot continuity comparison).` : ""} Remaining images are references. Report only visible defects using ${kinds.join(", ")}. Explicitly count visible limbs and track them through occlusion; duplicated arms/legs or impossible mirror anatomy are anatomy_failure. Explicitly count visible people/characters and compare against expectedCharacterCount and expectedCharacters (accounting for initiallyHiddenNames and valid occlusion); duplicated characters, clones, unintended extra people in non-crowd scenes, or missing planned characters are character_count_mismatch.${previousTailImageIndex !== null ? " When PREVIOUS_SHOT_TAIL is attached, compare the start of this shot against it for cross-shot continuity: garment state, held prop hand/presence, scene props/layout, screen left/right placement, eyeline direction, and lighting color/exposure; confirmed unexplained mismatches are wardrobe_drift, scene_structure, temporal_drift, or identity_drift." : ""} Compare wardrobe/product length, seams and shape against references and earlier frames; unexplained changes are wardrobe_drift. Check waxy/plastic skin, erased texture, implausible material highlights, exposure and focus, spatial contact, temporal identity/layout drift, performance. Check uniform waxy or oily rendering, erased skin detail and unexplained local color patches. Preserve natural regional skin variation, source-driven highlights, explicit makeup and planned wet states; do not force every face to uniform color or matte roughness. For a keyframe, compare each visible actor to startingFrameReview before later triggers; already looking at the partner cannot prove a planned later look-up was prepared correctly. Record confirmed starting-state conflicts as performance_failure, and missing visual evidence as uncertain. For exposure: night scenes may be dark, but the main subject's face and key subjects must stay readable under plausible scene lighting, including motivated off-camera sources; a fully black frame or a subject buried in unreadable shadow is imaging_failure. Sampled frames cannot prove biomechanics, lip sync or sound quality. Cite frame/time and visible evidence. Separate confirmed visible defects from uncertainty caused by occlusion, missing references, sampling gaps or perspective. Do not treat plausible motion blur, lighting or foreshortening alone as defects. Return JSON {"observations":[{"kind":"...","note":"...","certainty":"defect or uncertain or clear"}]}; Use defect only for a confirmed visible defect, uncertain for insufficient evidence, and clear for normal behavior or absent defects. Normal motion, correct composition and no anomaly must never use defect. Do not claim a complete pass.`,
     prompt: JSON.stringify({ shot: { action: shot.action, camera: shot.camera, lighting: shotLighting(shot, startingState.lighting), realism: shot.realism, performance: shot.performance }, world: s.list("worlds", { projectId: shot.projectId }), looks: s.list("looks", { projectId: shot.projectId }).filter(look => look.scope === "project" || look.scope === "sequence" && look.scopeId === shot.sequenceId || look.scope === "shot" && look.scopeId === shotId),
+      expectedCharacterCount: expectedCharacters.length,
+      expectedCharacters,
+      initiallyHiddenNames,
+      previousShotTail: previousTailImageIndex !== null ? { imageIndex: previousTailImageIndex, shotId: previousShot?.id, continuityMode: shot.continuity?.mode ?? null, observedStateDelta: previousTake?.meta?.observedStateDelta ?? null } : null,
       techniqueReview: plan.techniques.map(item => ({ id: item.id, criterion: item.criterion, limits: item.limits })),
       motionPlan: plan.motionPlan,
       startingFrameReview: plan.startingFrame,

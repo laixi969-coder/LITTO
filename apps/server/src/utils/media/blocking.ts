@@ -105,33 +105,73 @@ export function checkAxis(scene: BlockingScene): AxisCheck {
   return { pair, sides, crossing: distinct.length > 1 };
 }
 
-/** 从同一张走位板推导每个机位的人物与场内参照。 */
-function describeCamera(scene: BlockingScene, camera: BlockingCamera, spatialOnly = false) {
+/** 从同一张走位板推导每个机位的人物站位、朝向视线与场内参照。 */
+function describeCamera(scene: BlockingScene, camera: BlockingCamera, spatialOnly = false, excludedNames: string[] = []) {
   const target = pointOf(scene, camera.target);
   const targetName = typeof camera.target === "string" ? camera.target : "";
   const angle = Math.atan2(target[1] - camera.y, target[0] - camera.x);
   const forwardX = Math.cos(angle);
   const forwardY = Math.sin(angle);
   const tolerance = 1e-6;
+  const isExcluded = (label: string) => excludedNames.some(name => name && (label === name || label.includes(name)));
   function project(point: { x: number; y: number }) {
     const dx = point.x - camera.x;
     const dy = point.y - camera.y;
     return { lateral: dy * forwardX - dx * forwardY, depth: dx * forwardX + dy * forwardY };
   }
   const screenSide = (lateral: number) => Math.abs(lateral) < tolerance ? "中线" : lateral < 0 ? "左侧" : "右侧";
-  const others = scene.people
+  function facingText(person: BlockingScene["people"][number]) {
+    let rad: number | null = null;
+    if (person.faceTo) {
+      const other = scene.people.find(item => item.name === person.faceTo);
+      if (other) rad = Math.atan2(other.y - person.y, other.x - person.x);
+    } else if (person.facing !== undefined) {
+      rad = person.facing * Math.PI / 180;
+    }
+    if (rad === null) return "";
+    const dirX = Math.cos(rad);
+    const dirY = Math.sin(rad);
+    const dirLateral = dirY * forwardX - dirX * forwardY;
+    const dirDepth = dirX * forwardX + dirY * forwardY;
+    const lateralDir = dirLateral < 0 ? "画面左侧" : "画面右侧";
+    const orientation = Math.abs(dirLateral) < 0.35
+      ? (dirDepth < 0 ? "正面朝向镜头" : "背对镜头")
+      : dirDepth < -0.5
+        ? `斜面向镜头偏${lateralDir}`
+        : dirDepth > 0.5
+          ? `斜背向镜头偏${lateralDir}`
+          : `面向${lateralDir}`;
+    const gaze = person.faceTo && !isExcluded(person.faceTo) ? `，视线看向${person.faceTo}` : "";
+    return `${orientation}${gaze}`;
+  }
+  const visiblePeople = scene.people.filter(person => !isExcluded(person.name));
+  const targetPerson = targetName ? visiblePeople.find(person => person.name === targetName) : undefined;
+  const others = visiblePeople
     .filter(person => person.name !== targetName)
-    .map(person => ({ name: person.name, ...project(person) }))
+    .map(person => ({ person, name: person.name, ...project(person) }))
     .filter(person => person.depth > tolerance)
     .sort((left, right) => left.lateral - right.lateral);
   const parts = [`机位 ${camera.id}`];
   if (!spatialOnly && camera.shotSize) parts.push(`景别${camera.shotSize}`);
-  if (targetName) parts.push(`${targetName}在画面中央`);
+  if (targetPerson) {
+    const face = facingText(targetPerson);
+    parts.push(`${targetPerson.name}在画面中央${face ? `（${face}）` : ""}`);
+  } else if (targetName && !isExcluded(targetName)) {
+    parts.push(`${targetName}在画面中央`);
+  }
   const foreground = others.find(item => item.name === camera.foreground);
-  if (foreground) parts.push(`前景是${foreground.name}的肩，虚焦压在画面${screenSide(foreground.lateral)}`);
+  if (foreground) {
+    const face = facingText(foreground.person);
+    parts.push(`前景是${foreground.name}的肩，虚焦压在画面${screenSide(foreground.lateral)}${face ? `（${face}）` : ""}`);
+  }
   const rest = others.filter(item => item.name !== camera.foreground);
-  if (rest.length) parts.push(rest.map(item => `${item.name}在画面${screenSide(item.lateral)}`).join("、"));
-  const anchors = (scene.props ?? []).filter(prop => prop.label.trim())
+  if (rest.length) {
+    parts.push(rest.map(item => {
+      const face = facingText(item.person);
+      return `${item.name}在画面${screenSide(item.lateral)}${face ? `（${face}）` : ""}`;
+    }).join("、"));
+  }
+  const anchors = (scene.props ?? []).filter(prop => prop.label.trim() && !isExcluded(prop.label.trim()))
     .map(prop => ({ label: prop.label.trim(), ...project(prop) }))
     .filter(prop => prop.depth > tolerance)
     .sort((a, b) => a.depth - b.depth);
@@ -349,8 +389,26 @@ export async function readBlocking(cwd: string, lookup: BlockingLookup = {}, ids
 }
 
 /**
+ * 检查走位板是否存在未声明动机的 180° 跳轴。
+ * 生成前就拦住跨轴机位，避免花算力拍出左右颠倒的废片。
+ */
+export async function blockingAxisIssue(
+  cwd: string,
+  shotId?: string | string[],
+  options: BlockingLookup & { axisCrossing?: string } = {},
+): Promise<string | null> {
+  if (options.axisCrossing?.trim()) return null;
+  const ids = Array.isArray(shotId) ? shotId.filter(Boolean) : shotId ? [shotId] : [];
+  if (!ids.length && !options.scope) return null;
+  const record = await readBlocking(cwd, options, ids);
+  if (!record?.axis?.crossing) return null;
+  const sides = record.cameras?.map(camera => `${camera.id} ${camera.side > 0 ? "A侧" : camera.side < 0 ? "B侧" : "轴上"}`).join("、") ?? "";
+  return `本场走位板「${record.scene?.name ?? "当前场次"}」存在 180° 机位跨轴（${sides}），剪辑会跳轴；请先将机位调整至轴线同侧，或在镜头 camera.axisCrossing 写明换轴动机`;
+}
+
+/**
  * 按镜头号取走位描述，注入提示词。
- * 已有镜头调度时只提取固定地标，补充本机位所见的方向和距离。
+ * 有 excludedNames 时按当前可见人物与固定物件实时重算，避免在起幅剧透尚未入画的人物。
  */
 export async function blockingLine(cwd: string, shotId?: string | string[], options: BlockingLookup & { landmarksOnly?: boolean; excludedNames?: string[] } = {}): Promise<string> {
   const ids = Array.isArray(shotId) ? shotId.filter(Boolean) : shotId ? [shotId] : [];
@@ -359,14 +417,16 @@ export async function blockingLine(cwd: string, shotId?: string | string[], opti
   if (!record) return "";
   const camera = ids.map(id => cameraForId(record, id)).find(Boolean);
   if (!camera?.blocking) return "";
+  const { excludedNames = [] } = options;
+  const scene = record.scene;
+  const source = scene?.cameras?.find(item => item.id === camera.id);
   if (options.landmarksOnly) {
-    const { excludedNames = [] } = options;
-    const scene = record.scene;
-    const source = scene?.cameras?.find(item => item.id === camera.id);
     const saved = excludedNames.length ? undefined : camera.landmarks;
-    const props = scene?.props?.filter(prop => !excludedNames.some(name => prop.label.includes(name)));
-    const landmarks = saved ?? (scene && source && props?.length ? describeCamera({ ...scene, props }, source).landmarks : "");
+    const landmarks = saved ?? (scene && source ? describeCamera(scene, source, !!record.blockingScope, excludedNames).landmarks : "");
     return landmarks ? `BLOCKING: ${landmarks}` : "";
   }
-  return `BLOCKING: ${camera.blocking}`;
+  const text = scene && source
+    ? describeCamera(scene, source, !!record.blockingScope, excludedNames).blocking
+    : camera.blocking;
+  return text ? `BLOCKING: ${text}` : "";
 }

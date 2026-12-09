@@ -43,12 +43,33 @@ export const anatomyAndMaterialAvoid = [
     "skin, cloth, foliage, stone and metal sharing one identical finish",
     "text artifacts, garbled letters, watermark, signature",
 ];
-const shotAvoid = (freedom: Record<string, string[]>) => [
+const shotAvoid = (freedom: Record<string, string[]>, options: { hasCharacters?: boolean; allowCrowd?: boolean } = {}) => [
     ...anatomyAndMaterialAvoid,
     "identity drift from the identity reference",
+    ...(options.hasCharacters ? ["duplicated characters, clone of the same person", ...(options.allowCrowd ? [] : ["unintended extra people"])] : []),
     "floating objects, objects appearing without a cause",
     ...(freedom.LOCK.length ? ["changes to locked elements"] : []),
 ];
+
+/** 将结构化属性或状态账本压成自然短语，避免把大括号和引号 JSON 噪声直接喂给视频扩散模型。 */
+function describeCompactRecord(value: unknown, depth = 0): string {
+    if (value === null || value === undefined || value === "") return "";
+    if (typeof value === "string") return value.trim();
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (Array.isArray(value)) return value.map(item => describeCompactRecord(item, depth + 1)).filter(Boolean).join("、");
+    if (typeof value === "object") {
+        const entries = Object.entries(value as Record<string, unknown>)
+            .map(([key, item]) => {
+                if (item === null || item === undefined || item === "" || key === "wardrobeId") return "";
+                const text = describeCompactRecord(item, depth + 1);
+                if (!text) return "";
+                return depth === 0 && key === "styling" ? text : `${key}: ${text}`;
+            })
+            .filter(Boolean);
+        return entries.join(depth === 0 ? "；" : "，");
+    }
+    return "";
+}
 
 
 export type Compiled = {
@@ -271,6 +292,35 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     }
     if (kind === "video" && extra.startFrameMediaId && !inputs.some((i) => i.role === "START_FRAME")) inputs.unshift({ referenceId: "hero", mediaId: extra.startFrameMediaId, role: "START_FRAME", weight: 1, lockLevel: "LOCK", sent: true });
 
+    // 多参考视频模型有首帧时，若仍有空余输入槽，补充角色/服装/道具权威参考作为 CONTROL 锚点，
+    // 降低长段、转身或背身时的人物换脸、服装变形与道具穿帮；单首帧模型或槽满时静默跳过，不触发降级。
+    if (kind === "video" && extra.startFrameMediaId && caps.multiReference && !(adapter === "openai-compatible") && used < maxInputs) {
+        const priority: Record<string, number> = { Character: 0, Creature: 0, Wardrobe: 1, Prop: 2, Product: 2, Vehicle: 3 };
+        const supplemental = assets
+            .filter(asset => coveredByHero(asset.id) && asset.type in priority)
+            .sort((left, right) => (priority[left.type] ?? 9) - (priority[right.type] ?? 9));
+        for (const asset of supplemental) {
+            if (used >= maxInputs) break;
+            const role = ["Character", "Creature"].includes(asset.type) ? "IDENTITY" : asset.type === "Wardrobe" ? "WARDROBE" : "GEOMETRY";
+            if (!caps[roleCap[role]]) continue;
+            const mediaId = asset.attributes?.authoritativeReference
+                ?? (asset.references ?? []).map((id: string) => s.get("refs", id)).find((ref: any) => ref?.kind === "image" && ref.mediaId)?.mediaId;
+            if (!mediaId || inputs.some(input => input.mediaId === mediaId)) continue;
+            const media = s.get("media", mediaId);
+            if (!media?.mime.startsWith("image/")) continue;
+            inputs.push({
+                referenceId: `asset:${asset.id}:anchor`,
+                mediaId,
+                text: `${asset.name} 补充多视角锚点：在转身、背身及后段运动中保持外貌、服装与几何稳定，不覆盖首帧起态`,
+                role,
+                weight: 0.85,
+                lockLevel: "CONTROL",
+                sent: true,
+            });
+            used++;
+        }
+    }
+
     if (sequenceKindSchema.options.includes(s.get("sequences", shot.sequenceId)?.kind ?? "story")) {
       for (const asset of assets) {
         if (asset.approvalStatus !== "approved") warnings.push(`创作准备未完成：资产「${asset.name}」尚未采用，请先固定设定再生成正式镜头`);
@@ -306,8 +356,19 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     if (kind === "image" && initiallyHidden.size && !cam.design?.start?.trim()) warnings.push("创作准备未完成：有资产稍后才揭示，请在 camera.design.start 写明首帧实际可见的持物、遮挡与位置");
     const appearance = assets.flatMap(asset => {
         const attributes = Object.fromEntries(Object.entries(asset.attributes ?? {}).filter(([key]) => !["characterDirection", "authoritativeReference", "authoritativePromotedAt", "importedFrom", "libraryActorName", "casting", "biography", "backstory", "relationships", "voice", "voiceId"].includes(key)));
-        return Object.keys(attributes).length ? [`${asset.name}: ${JSON.stringify(attributes)}`] : [];
+        const summary = describeCompactRecord(attributes);
+        return summary ? [`${asset.name}（${summary}）`] : [];
     });
+    const continuitySummary = (["characters", "wardrobe", "props", "environment"] as const).flatMap(group =>
+        Object.entries(start[group] ?? {}).map(([id, value]) => {
+            const label = projectAssets.get(id)?.name ?? (value && typeof value === "object" && "name" in value ? String((value as { name?: unknown }).name ?? id) : id);
+            const cleaned = value && typeof value === "object" && !Array.isArray(value)
+                ? Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => key !== "name"))
+                : value;
+            const detail = describeCompactRecord(cleaned);
+            return detail ? `${label}（${detail}）` : "";
+        }),
+    ).filter(Boolean).join("；");
 
     let sections: Record<string, string> = {
         creativeIntent: startingImage
@@ -337,8 +398,11 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
             !shot.performance?.gesture && shot.performance?.emotion && `emotion ${shot.performance.emotion} @ ${shot.performance.intensity}`,
             assets.some(asset => asset.type === "Character" || asset.type === "Creature") && characterPerformanceDirection,
         ]) : "",
-        continuityContext: Object.values(start).some(group => Object.keys(group).length)
-            ? `Continuity ledger for present subjects, not additional action instructions. Retain compatible injuries, identity and prop ownership; previous poses or contacts may predate this shot. Follow the explicit starting state and current causal action order; never reinstate completed contact, restore lost power or replay an earlier event to fill speech: ${JSON.stringify(start)}` : "",
+        continuityContext: continuitySummary
+            ? (kind === "video"
+                ? `接续状态，遵循本镜起点和动作顺序：${continuitySummary}`
+                : `Continuity state for present subjects (retain injuries, identity and prop ownership; follow explicit starting state): ${continuitySummary}`)
+            : "",
         shotConnection: shot.continuity ? `本镜跨镜关系 ${shot.continuity.mode}。${kind === "image" && initiallyHidden.size ? "" : `起始画面承接要求：${shot.continuity.visual}。`}这是本镜起点约束，不重演前镜事件、不生成额外转场。${shot.continuity.mode === "coverage" ? "按本镜新机位保持空间、视线和动作阶段，不照搬前镜构图。" : ""}` : "",
         blocking: J([
             !timed("foreground") && !startingImage && shot.blocking?.foreground && `foreground: ${shot.blocking.foreground}`,
@@ -365,7 +429,9 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         allow: J([...freedom.ALLOW, ...assets.flatMap(a => (a.allowedVariations ?? []).map((value: string) => `${a.name}: ${value}`))]),
         random: freedom.RANDOM.join("; "),
         forbiddenChanges: J(assets.flatMap(a => (a.forbiddenChanges ?? []).map((value: string) => `${a.name}: ${value}`))),
-        constraintPriority: "Explicit identity and invariants remain fixed. Current continuity overrides baseline mutable appearance; apply planned changes only at their specified beat.",
+        constraintPriority: (freedom.LOCK.length || assets.some(a => a.forbiddenChanges?.length))
+            ? (kind === "video" ? "锁定身份、服装与不变量；计划变更仅在指定节拍执行。" : "Explicit identity and invariants remain fixed. Current continuity overrides baseline mutable appearance; apply planned changes only at their specified beat.")
+            : "",
         frameContinuity: kind === "video" && extra.startFrameMediaId ? extra.startFrameAsReference
             ? "References guide appearance and composition; action starts from this shot's plan, not a frozen reference pose."
             : "Continue the actual first frame without restarting the action or re-describing appearance, wardrobe and set already fixed in the frame; specify only changes, motion and end state. Keep offscreen subjects offscreen until a specified entrance; preserve scale and identity." : "",
@@ -395,9 +461,11 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         ]);
         sections.allow = J([...(shot.freedomMap?.ALLOW ?? []), ...assets.flatMap(a => (a.allowedVariations ?? []).map((value: string) => `${a.name}: ${value}`))]);
         if (model.limits.workspaceExecution && !stylized) sections.renderingStandard = "";
-        if (sections.continuityContext) sections.continuityContext = sections.continuityContext.replace(/^.*?: (?=\{)/, "接续状态，遵循本镜起点和动作顺序：");
     }
-    let negativePrompt = J(shotAvoid(freedom));
+    const hasCharacters = assets.some(asset => asset.type === "Character" || asset.type === "Creature");
+    const sceneCrowdText = [shot.action, shot.title, shot.blocking?.foreground, shot.blocking?.midground, shot.blocking?.background].filter(Boolean).join(" ");
+    const allowCrowd = /人群|群众|路人|众人|宾客|观众|行人|\bcrowd\b|\bpassersby\b|\bbystanders\b/i.test(sceneCrowdText);
+    let negativePrompt = J(shotAvoid(freedom, { hasCharacters, allowCrowd }));
     if (kind === "video" && musicVideo) {
         const timeline = musicVideo.timeline.map(item => `【${musicTimecode(item.start)}-${musicTimecode(item.end)}${item.editId ? ` · 源镜号 ${item.editId}` : ""}${item.transition ? ` · ${item.transition === "cut" ? "切镜" : "连续动作"}` : ""}】${timelineDescription(item)}`).join("\n");
         const audio = J([
@@ -504,9 +572,13 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
             productRead: shot.advertising?.productRead,
         });
     }
-    sections["Objective" in sections ? "Visual defaults" : "visualDefaults"] = kind === "video" || stylized ? "遵循既定状态、光照和妆容，不擅自添加污损、疲态或磨皮。" : cleanVisualDefaults;
-    if (inputs.length || assets.some(asset => asset.type === "Character" || asset.type === "Creature")) {
-        sections["Objective" in sections ? "Reference roles" : "referenceUse"] = kind === "video" ? "参考仅用于各自指定用途；保持人物身份、服装和体态，表情服从当前动作。" : characterReferenceUse;
+    if (kind !== "video" || !extra.startFrameMediaId) {
+        sections["Objective" in sections ? "Visual defaults" : "visualDefaults"] = kind === "video" || stylized ? "遵循既定状态、光照和妆容，不擅自添加污损、疲态或磨皮。" : cleanVisualDefaults;
+    }
+    if (kind !== "video" && (inputs.length || hasCharacters)) {
+        sections["Objective" in sections ? "Reference roles" : "referenceUse"] = characterReferenceUse;
+    } else if (kind === "video" && inputs.some(input => input.sent && input.role !== "START_FRAME")) {
+        sections["Objective" in sections ? "Reference roles" : "referenceUse"] = "参考按指定用途锚定身份、服装与物件，表情与姿态服从本镜动作。";
     }
     const techniqueDirection = compileTechniqueDirection(shot, kind);
     if (kind === "video" && brief?.dialogue.lines.length) sections.speechCoverage = brief.dialogue.lines.map((line, index) => {

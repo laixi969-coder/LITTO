@@ -30,7 +30,42 @@ export function mediaAspectIssue(s: Scope, item: Record<string, any>) {
 }
 
 function basicQualityKey(mediaId: string, hash: string) {
-  return sha256(JSON.stringify(["basicQuality3", mediaId, hash]));
+  return sha256(JSON.stringify(["basicQuality4", mediaId, hash]));
+}
+
+type ToneStats = { luma: number; u: number; v: number; sat: number; ymax: number; ymin: number };
+
+async function sampleTone(source: string, type: "keyframe" | "take", duration?: number): Promise<ToneStats | null> {
+  const times = type === "take" && duration && duration > 0
+    ? [...new Set([
+        Math.min(0.3, Math.max(0, duration - 0.05)),
+        duration / 2,
+        Math.max(0, duration - 0.4),
+      ].map(value => Number(value.toFixed(3))))]
+    : [null];
+  const values: ToneStats[] = [];
+  for (const at of times) {
+    const seek = at === null ? [] : ["-ss", String(at)];
+    const output = await runCmd("ffmpeg", ["-hide_banner", "-v", "error", ...seek, "-i", source, "-frames:v", "1", "-vf", "signalstats,metadata=print:file=-", "-an", "-f", "null", "-"], AbortSignal.timeout(15000)).catch(() => null);
+    if (!output || output.code !== 0) continue;
+    const raw = `${output.out}\n${output.err}`;
+    const read = (key: string) => {
+      const match = new RegExp(`lavfi\\.signalstats\\.${key}=([\\d.]+)`).exec(raw) ?? new RegExp(`${key}=([\\d.]+)`).exec(raw);
+      return match ? Number(match[1]) : NaN;
+    };
+    const luma = read("YAVG"), u = read("UAVG"), v = read("VAVG"), sat = read("SATAVG"), ymax = read("YMAX"), ymin = read("YMIN");
+    if ([luma, u, v, sat, ymax, ymin].every(Number.isFinite)) values.push({ luma, u, v, sat, ymax, ymin });
+  }
+  if (!values.length) return null;
+  const mean = (list: number[]) => Number((list.reduce((sum, value) => sum + value, 0) / list.length).toFixed(1));
+  return {
+    luma: mean(values.map(item => item.luma)),
+    u: mean(values.map(item => item.u)),
+    v: mean(values.map(item => item.v)),
+    sat: mean(values.map(item => item.sat)),
+    ymax: Math.max(...values.map(item => item.ymax)),
+    ymin: Math.min(...values.map(item => item.ymin)),
+  };
 }
 
 function inspectionPlan(s: Scope, shot: Record<string, any>, type: "keyframe" | "take") {
@@ -74,8 +109,9 @@ export function inspectProductionQuality(s: Scope, projectId: string, type: "key
         else if (freezeStart !== undefined) { freezeSegments.push({ start: freezeStart, end: Number(match[2]) }); freezeStart = undefined; }
       }
       if (freezeStart !== undefined) freezeSegments.push({ start: freezeStart, end: probe.duration! });
+      const tone = await sampleTone(source, type, probe.duration ?? undefined);
       // ACT: 低阈值仅定位近乎相同的连续帧；静机位、呼吸或纹理噪声均可能影响检测，不据此自动判断表演或口型。
-      result = { key, mediaId: media.id, hash: media.hash, status: "checked", checkedAt: new Date().toISOString(), ...probe, blackSegments, freezeSegments };
+      result = { key, mediaId: media.id, hash: media.hash, status: "checked", checkedAt: new Date().toISOString(), ...probe, blackSegments, freezeSegments, ...(tone ? { tone } : {}) };
     } catch (error) {
       result = { key, mediaId: media.id, hash: media.hash, status: "error", checkedAt: new Date().toISOString(), error: error instanceof Error ? error.message : String(error) };
     } finally { await rm(directory, { recursive: true, force: true }); }
@@ -106,6 +142,35 @@ export function productionQualityView(s: Scope, projectId: string) {
       const resolution = item.meta?.parameters?.request?.resolution ?? item.meta?.parameters?.resolution;
       const side = Number(/^(\d+)p$/i.exec(resolution ?? "")?.[1]);
       if (side && Math.min(basic.width, basic.height) < side) warnings.push("源片实际尺寸低于请求分辨率");
+      const tone = basic.tone as ToneStats | undefined;
+      if (tone) {
+        const darkText = [shot.lighting?.timeOfDay, shot.lighting?.exposure, shot.action, shot.title].filter(Boolean).join(" ");
+        const allowDark = /夜|晚|深夜|凌晨|暗调|低调|剪影|熄灯|\bnight\b|\bdark\b|\blow[- ]?key\b|\bsilhouette\b/i.test(darkText);
+        if (tone.ymax >= 252) warnings.push(`高光峰值 ${tone.ymax} 接近死白，请核对高光滚降细节`);
+        if (tone.ymin <= 2) warnings.push(`暗部最低 ${tone.ymin} 已压死，请核对暗部层次`);
+        if (tone.sat > 55) warnings.push(`平均饱和度 ${tone.sat.toFixed(0)} 偏高，容易显得像渲染图`);
+        if (!allowDark && tone.luma < 55) warnings.push(`平均亮度 ${tone.luma.toFixed(0)} 偏暗发闷，请核对曝光`);
+        if (!allowDark && tone.sat < 8) warnings.push(`平均饱和度 ${tone.sat.toFixed(0)} 偏灰，写实不等于抽干色彩`);
+        if (type === "take") {
+          const previousShot = continuityPredecessor(s, shot);
+          const sameScene = previousShot && (
+            (shot.sceneId && previousShot.sceneId === shot.sceneId)
+            || (shot.source?.sceneId && previousShot.source?.sceneId === shot.source.sceneId)
+          );
+          if (sameScene) {
+            const previousTake = previousShot.approvedTakeId
+              ? s.get("takes", previousShot.approvedTakeId)
+              : s.list("takes", { shotId: previousShot.id }, "created_at DESC, rowid DESC").find(row => row.meta?.basicQuality?.tone);
+            const prevTone = previousTake?.meta?.basicQuality?.tone as ToneStats | undefined;
+            if (prevTone) {
+              const lumaDiff = Math.abs(tone.luma - prevTone.luma);
+              if (lumaDiff > 42) warnings.push(`同场相邻镜亮度跳变（${prevTone.luma.toFixed(0)} → ${tone.luma.toFixed(0)}，差 ${lumaDiff.toFixed(0)}），请核对曝光连戏`);
+              const colorShift = Math.max(Math.abs(tone.u - prevTone.u), Math.abs(tone.v - prevTone.v));
+              if (colorShift > 12) warnings.push(`同场相邻镜冷暖色度跳变（偏移 ${colorShift.toFixed(1)}），请核对白平衡与色温连戏`);
+            }
+          }
+        }
+      }
     }
     return { targetType: type, targetId: item.id, shotId: shot.id, shotOrder: shot.ord, plan: qualityReviewPlan(shot, type),
       basic: current ? basic : null, warnings, automaticApproval: false };

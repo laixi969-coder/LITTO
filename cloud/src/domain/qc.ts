@@ -29,6 +29,7 @@ const DIAGNOSIS: Record<string, { cause: string; action: string; detail: string;
     hand_artifact: { cause: "Local anatomical failure (hands)", action: "inpaint_local", detail: "根据实际图像指定哪一人物、哪只手和缺陷；用原图做定向编辑，保留新候选并检查区域外漂移", penalty: 15, severity: "medium" },
     face_artifact: { cause: "Local anatomical failure (face)", action: "inpaint_local", detail: "指定受影响人物的面部，用原帧做定向编辑；保留身份与表情，不同时重画其他人的脸", penalty: 15, severity: "medium" },
     identity_drift: { cause: "Identity drifted from approved asset", action: "reference_replace", detail: "Re-bind the IDENTITY reference at weight 1.0 (LOCK) and regenerate", penalty: 30, severity: "high" },
+    character_count_mismatch: { cause: "画面实际出场人数与计划出镜人物不符（多出分身/无关路人或遗漏角色）", action: "reference_replace", detail: "核对本镜 visibleAssetIds 计划人数与实际画面；移除分身或多余人物、补回漏画角色，明确空间站位后重生成对应候选", penalty: 30, severity: "high" },
     composition_off: { cause: "Composition deviates from the shot spec", action: "composition_ref", detail: "Add a COMPOSITION reference (Hero Frame / sketch) and regenerate", penalty: 15, severity: "medium" },
     motion_physics: { cause: "Implausible motion / physics", action: "motion_regenerate", detail: "Regenerate with motion-director notes (anticipation, weight transfer, inertia) or a PERFORMANCE reference", penalty: 25, severity: "high" },
     scene_structure: { cause: "Space/layout structure broke", action: "geometry_lock", detail: "Lock the Environment geometry (ENVIRONMENT + GEOMETRY references) and regenerate", penalty: 25, severity: "high" },

@@ -16,7 +16,8 @@ import { applyMediaQuality } from "@/utils/media/quality";
 import { assertMultiShotCapability } from "@/utils/media/shotCapabilities";
 import { matchesAspect, mediaRatios } from "@toonflow/providers/aspect";
 import { coverageGate } from "@/utils/media/coverage";
-import { blockingLine, shotBlockingLookup } from "@/utils/media/blocking";
+import { blockingAxisIssue, blockingLine, shotBlockingLookup } from "@/utils/media/blocking";
+import { readCharacterContracts, sameSubject } from "@/utils/media/assetContract";
 import { modelAccess } from "@/utils/modelAvailability";
 import { validateSpeechInputs } from "@/utils/media/lipSync";
 import { assertCurrentSpeechAudio } from "@/utils/media/voiceDecision";
@@ -273,11 +274,15 @@ export async function enqueueMedia(directory: string, kind: "image" | "video", r
     }
     if (count) assetReferenceFingerprint = hash.digest("hex");
   }
-  // 走位补位也放在入队前：作者没写空间关系时按镜头号取走位板，这样 compiled_prompt 与实发一致。
+  // 走位补位与跳轴闸门放在入队前：作者没写空间关系时按镜头号取走位板，跨轴先拦再花算力。
   // 正式镜头已在 compile 时冻结；独立素材在入队时冻结，执行时不再读取走位板；Midjourney 不前置追加走位长段。
-  if (!production && resolvePromptProfile(kind, merged.modelId) !== "conciseVisual" && merged.purpose !== "asset" && !merged.prompt.includes("BLOCKING:")) {
-    const blocking = await blockingLine(directory, merged.outputName, { scope: blockingScope });
-    if (blocking) merged.prompt = `${blocking}\n\n${merged.prompt}`;
+  if (!production && merged.purpose !== "asset") {
+    const axisError = await blockingAxisIssue(directory, merged.outputName, { scope: blockingScope });
+    if (axisError) throw Object.assign(new Error(axisError), { status: 400, retryable: false });
+    if (resolvePromptProfile(kind, merged.modelId) !== "conciseVisual" && !merged.prompt.includes("BLOCKING:")) {
+      const blocking = await blockingLine(directory, merged.outputName, { scope: blockingScope });
+      if (blocking) merged.prompt = `${blocking}\n\n${merged.prompt}`;
+    }
   }
   assertPromptPolicy(merged as Parameters<typeof assertPromptPolicy>[0], kind, compiled?.inputs);
   return api.enqueueWorkspaceMedia({
@@ -474,9 +479,38 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
   const shot = scope.get("shots", shotId)!;
   const hiddenIds: string[] = kind === "image" ? shot.initiallyHiddenAssetIds ?? [] : [];
   const hiddenNames = hiddenIds.map(id => scope.get("assets", id)?.name).filter(Boolean);
-  const hasStaging = !!(sections.blocking || sections.staging || kind === "image" && sections.shotDesign || hiddenNames.length);
+  const lookup = shotBlockingLookup(shot, () => scope.list("shots", { projectId: shot.projectId }));
+  const axisError = await blockingAxisIssue(directory, [shotId, request.outputName ?? ""], {
+    ...lookup, axisCrossing: shot.camera?.axisCrossing,
+  });
+  if (axisError) {
+    if (!previewOnly) throw Object.assign(new Error(axisError), { status: 400, retryable: false });
+    result.compiled.warnings.push(`创作准备未完成：${axisError}`);
+  }
+  if (shot.source?.revisionId && !shot.camera?.axisCrossing?.trim()) {
+    const crossingWarning = result.compiled.warnings.find(warning => warning.startsWith("生成前连续性提醒（high）：Camera crosses the 180° axis"));
+    if (crossingWarning) {
+      if (!previewOnly) throw Object.assign(new Error(`生成前已拦截 180° 越轴：${crossingWarning}。请先将 camera.side 调回同侧或填写 camera.axisCrossing 换轴动机`), { status: 400, retryable: false });
+      result.compiled.warnings.push("创作准备未完成：镜头跨越 180° 轴线且未声明 camera.axisCrossing 换轴动机，请在生成前修正");
+    }
+  }
+  const hasStaging = !!(sections.blocking || sections.staging || kind === "image" && sections.shotDesign);
+  const fullBodyCue = [shot.action, shot.camera?.shotSize, shot.camera?.design?.subjectPath, shot.camera?.design?.start, shot.camera?.design?.end].filter(Boolean).join(" ");
+  if (/蹲下|起身|站起|坐下|走远|走向|行走|奔跑|跳跃|转身|背身|全景|远景|全身|\b(?:ws|ews|mws|full[- ]?body|walk(?:ing)?|turn(?:ing)? around|back view)\b/i.test(fullBodyCue)) {
+    const contracts = await readCharacterContracts(directory).catch(() => []);
+    const visibleIds: string[] = shot.visibleAssetIds ?? shot.assetIds ?? [];
+    const missingFourView = visibleIds
+      .map(id => scope.get("assets", id))
+      .filter((asset): asset is NonNullable<typeof asset> => !!asset && asset.type === "Character" && asset.attributes?.fourView !== true)
+      .filter(asset => !contracts.some(contract => contract.hasFourView && (contract.assetId === asset.id || sameSubject(contract.name, asset.name))))
+      .map(asset => asset.name);
+    if (missingFourView.length) {
+      result.compiled.warnings.push(`四视图穿帮提醒：本镜含全身/下半身或转身动作，但角色「${missingFourView.join("、")}」尚无四视图参考，下装、鞋履或背面造型易漂移；建议补四视图或在首帧明确完整服饰`);
+    }
+  }
+  // ACT: 即使已有文字调度也保留走位板的左右站位、朝向视线与过肩关系；起幅未出场人物由 excludedNames 过滤，避免剧透。
   const layout = (await blockingLine(directory, [shotId, request.outputName ?? ""], {
-    ...shotBlockingLookup(shot, () => scope.list("shots", { projectId: shot.projectId })), landmarksOnly: hasStaging, excludedNames: hiddenNames,
+    ...lookup, excludedNames: hiddenNames,
   })).replace(/^BLOCKING:\s*/, "");
   if (layout && !result.compiled.prompt.includes(layout)) {
     const key = hasStaging ? "spatialLandmarks" : "blocking";
