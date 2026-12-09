@@ -124,6 +124,12 @@ export function approveTake(s: Scope, takeId: string, actor: string, override?: 
     const evidence = requireReviewed(s, "take", take);
     if (!evidence.observedStateDelta) throw conflict("请记录视频结束时实际观察到的资产状态", "result_state_required");
     const shot = s.get("shots", take.shotId)!;
+    const hasStateChanges = (delta: Record<string, unknown> | undefined) => !!delta && Object.values(delta).some(group =>
+        group && typeof group === "object" && !Array.isArray(group) && Object.keys(group as Record<string, unknown>).length > 0);
+    if (shot.source?.revisionId && hasStateChanges(shot.intendedStateDelta) && !hasStateChanges(evidence.observedStateDelta)
+        && !/状态未变|无状态变化|未发生状态变化|no state change/i.test(evidence.note ?? "")) {
+        throw conflict("本镜规划了资产/服装/道具/光影状态变化（intendedStateDelta），不能以空对象 {} 跳过实测末态记录；请如实填写 observedStateDelta，若画面确实未产生状态变化请在审片 note 中明确说明", "result_state_incomplete");
+    }
     if (shot.source?.revisionId) {
         checkSequence(s, shot.sequenceId);
         if (openHighIssues(s, shot.id).length) throw conflict("叙事镜头存在严重接戏问题，不能用强制采用理由绕过", "continuity_blocked");

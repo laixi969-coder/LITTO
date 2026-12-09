@@ -135,6 +135,7 @@ export async function optimizeCompiledPrompt(directory: string, sections: Record
   const protectedKeys = new Set(["duration", "creativeIntent", "dialogue", "action", "timeline", "motionTiming", "frameContinuity", "shotConnection", "continuityContext", "shotExecution", "startingFrame", "staging", "shotDesign", "performance", "camera", "lighting", "speechCoverage", "constraints", "lock", "forbiddenChanges", "repair", "selectedTechniques", "combatDesign", "audio", "objectInteraction", "blocking", "adDirection", "reference plan", "Reference binding", "Objective", "Immutable locks", "Target duration", "Timeline", "Audio direction", "Shot execution", "Avoid", "参考绑定", "总时长", "首帧与动态承接", "分镜与动作时间线", "声音设计", "核心锁定与限制"]);
   protectedKeys.add("humanPerformance");
   protectedKeys.add("spatialLandmarks");
+  protectedKeys.add("空间走位");
   protectedKeys.add("visualModifiers");
   const baseline = isStylizedPrompt(prompt)
     ? (isTimelineAv ? `成像基底：${stylizedVisualBrief}` : `MEDIUM: ${stylizedVisualBrief}`)
@@ -495,13 +496,17 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
     }
   }
   const hasStaging = !!(sections.blocking || sections.staging || kind === "image" && sections.shotDesign);
+  const promptProfile = resolvePromptProfile(kind, request.modelId);
+  const projectShots = scope.list("shots", { projectId: shot.projectId });
+  const visibleIds: string[] = shot.visibleAssetIds ?? shot.assetIds ?? [];
+  const visibleCharacters = visibleIds
+    .map(id => scope.get("assets", id))
+    .filter((asset): asset is NonNullable<typeof asset> => !!asset && ["Character", "Creature"].includes(asset.type));
   const fullBodyCue = [shot.action, shot.camera?.shotSize, shot.camera?.design?.subjectPath, shot.camera?.design?.start, shot.camera?.design?.end].filter(Boolean).join(" ");
   if (/蹲下|起身|站起|坐下|走远|走向|行走|奔跑|跳跃|转身|背身|全景|远景|全身|\b(?:ws|ews|mws|full[- ]?body|walk(?:ing)?|turn(?:ing)? around|back view)\b/i.test(fullBodyCue)) {
     const contracts = await readCharacterContracts(directory).catch(() => []);
-    const visibleIds: string[] = shot.visibleAssetIds ?? shot.assetIds ?? [];
-    const missingFourView = visibleIds
-      .map(id => scope.get("assets", id))
-      .filter((asset): asset is NonNullable<typeof asset> => !!asset && asset.type === "Character" && asset.attributes?.fourView !== true)
+    const missingFourView = visibleCharacters
+      .filter(asset => asset.type === "Character" && asset.attributes?.fourView !== true)
       .filter(asset => !contracts.some(contract => contract.hasFourView && (contract.assetId === asset.id || sameSubject(contract.name, asset.name))))
       .map(asset => asset.name);
     if (missingFourView.length) {
@@ -513,11 +518,22 @@ export async function prepareShot(directory: string, kind: "image" | "video", sh
     ...lookup, excludedNames: hiddenNames,
   })).replace(/^BLOCKING:\s*/, "");
   if (layout && !result.compiled.prompt.includes(layout)) {
-    const key = hasStaging ? "spatialLandmarks" : "blocking";
-    sections[key] = layout;
-    result.compiled.prompt += `\n${key.toUpperCase()}: ${layout}`;
+    if (promptProfile === "timelineAV") {
+      sections["空间走位"] = layout;
+      result.compiled.prompt += `\n空间走位：${layout}`;
+    } else {
+      const key = hasStaging ? "spatialLandmarks" : "blocking";
+      sections[key] = layout;
+      result.compiled.prompt += `\n${key.toUpperCase()}: ${layout}`;
+    }
+  } else if (!layout && visibleCharacters.length >= 2) {
+    const sameSceneShots = projectShots.filter(item =>
+      (shot.sceneId && item.sceneId === shot.sceneId)
+      || (shot.source?.sceneId && item.source?.sceneId === shot.source.sceneId && item.sequenceId === shot.sequenceId));
+    if (sameSceneShots.length >= 2) {
+      result.compiled.warnings.push(`走位提醒：本场有 ${visibleCharacters.length} 位出镜角色且含 ${sameSceneShots.length} 个镜头，尚未建立本场走位板（productionSpec blocking）；多人正反打或交锋易左右站反或跳轴，建议先建走位板`);
+    }
   }
-  const promptProfile = resolvePromptProfile(kind, request.modelId);
   if (kind === "video" && promptProfile === "structuredDirector" && !shot.assetIds?.length && shot.visibleAssetIds == null) {
     // 没有出镜清单的旧镜头只按原始动作识别人物，避免编译模板把产品空镜误判为人物。
     result.compiled.prompt = withHumanPerformance(result.compiled.prompt, shot.action ?? "");

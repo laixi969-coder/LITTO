@@ -309,7 +309,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
             const media = s.get("media", mediaId);
             if (!media?.mime.startsWith("image/")) continue;
             inputs.push({
-                referenceId: `asset:${asset.id}:anchor`,
+                referenceId: `asset:${asset.id}`,
                 mediaId,
                 text: `${asset.name} 补充多视角锚点：在转身、背身及后段运动中保持外貌、服装与几何稳定，不覆盖首帧起态`,
                 role,

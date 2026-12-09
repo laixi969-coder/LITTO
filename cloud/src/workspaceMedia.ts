@@ -228,7 +228,8 @@ export function prepareWorkspaceShot(input: {
       const roleLabel = ref.role === "IDENTITY" ? "人物身份与外观参考" : ref.role === "WARDROBE" ? "服装参考" : ref.role === "ENVIRONMENT" ? "场景空间参考" : ref.role === "START_FRAME" ? "起幅画面" : ref.role === "END_FRAME" ? "终幅画面" : ref.role === "AUDIO" ? "声音参考" : ref.role;
       return `${slot}：${asset?.name ? `${asset.name}的` : ""}${roleLabel}${ref.text ? `（${ref.text}）` : ""}`;
     }
-    return `${slot}: ${intent}${owner}, ${ref.lockLevel}, intended weight ${ref.weight}, reference ${ref.referenceId}${ref.text ? ` (${ref.text})` : ""}`;
+    const lockTag = ref.lockLevel === "LOCK" ? ", LOCK" : "";
+    return `${slot}: ${intent}${owner}${lockTag}${ref.text ? ` (${ref.text})` : ""}`;
   }).join(promptProfile === "timelineAV" ? "；" : "; ");
   if (promptProfile === "timelineAV") {
     if (referencePlan) compiled.sections = { 参考绑定: referencePlan, ...compiled.sections };
