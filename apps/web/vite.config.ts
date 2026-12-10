@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import { frontendAliases } from "./frontendAliases";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import components from "unplugin-vue-components/vite";
@@ -29,10 +29,7 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: [
-      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
-      { find: /^shiki$/, replacement: fileURLToPath(new URL("./src/lib/shiki.ts", import.meta.url)) },
-    ],
+    alias: frontendAliases,
   },
   build: {
     outDir: "../../build/web",

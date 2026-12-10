@@ -31,7 +31,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, shallowRef, watch } from "vue";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
-import { getMe, isAuthDisabled, isDesktopShare } from "@/lib/session";
+import { canConfigureLocalModels, getMe, isAuthDisabled, isDesktopShare } from "@/lib/session";
 import {
   IconPalette,
   IconSettings,
@@ -47,7 +47,7 @@ import {
 
 // 账号模式的插件安装和调试入口仅对平台管理员开放。
 const accounts = !isAuthDisabled();
-const hiddenPanels = accounts && !getMe()?.user.isAdmin ? ["pluginMarket", "developer"] : [];
+const hiddenPanels = accounts && !getMe()?.user.isAdmin ? ["developer"] : [];
 const settingsPanels = [
   { id: "ui", label: "界面设置", icon: IconPalette, component: defineAsyncComponent(() => import("./panels/ui.vue")) },
   { id: "general", label: "常规配置", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
@@ -72,7 +72,7 @@ const settingsPanels = [
   { id: "mcp", label: "连接 AI 助手", icon: IconPlugConnected, component: defineAsyncComponent(() => import("./panels/mcp/index.vue")) },
   { id: "developer", label: "开发者选项", icon: IconCode, component: defineAsyncComponent(() => import("./panels/developer/index.vue")) },
   { id: "about", label: "关于", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about.vue")) },
-].filter((panel) => !hiddenPanels.includes(panel.id) && (!accounts || isDesktopShare() || !["modelSelection", "languageModel", "mediaModel", "videoReviewModel"].includes(panel.id)));
+].filter((panel) => !hiddenPanels.includes(panel.id) && (canConfigureLocalModels() || !["pluginMarket", "modelSelection", "languageModel", "mediaModel", "videoReviewModel"].includes(panel.id)));
 const activePanel = shallowRef(settingsPanels[0]!);
 const visible = defineModel<boolean>({ default: false });
 const props = defineProps<{ initialPanel?: string }>();

@@ -102,6 +102,7 @@ declare module 'vue' {
     ModelPopover: typeof import('./../components/modelPopover.vue')['default']
     ModelSelection: typeof import('./../components/settings/panels/modelSelection.vue')['default']
     Personalization: typeof import('./../components/settings/panels/personalization.vue')['default']
+    PluginInstaller: typeof import('./../components/settings/pluginInstaller.vue')['default']
     PluginMarket: typeof import('./../components/settings/panels/pluginMarket/index.vue')['default']
     Privacy: typeof import('./../components/settings/panels/privacy.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

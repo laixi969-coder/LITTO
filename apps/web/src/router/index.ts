@@ -27,7 +27,7 @@ const router = createRouter({
     },
     {
       path: "/admin",
-      component: () => import("@/pages/admin/index.vue"),
+      redirect: "/home",
     },
     {
       path: "/canvas",
@@ -39,13 +39,12 @@ const router = createRouter({
     },
   ],
 });
-// The pricing preview is public. Workspace and administration still require a session.
+// The pricing preview is public. The workspace requires a session.
 router.beforeEach(async (to) => {
   if (to.path === "/pricing") return true;
   const me = getMe() ?? await loadMe();
-  if (isAuthDisabled()) return ["/login", "/admin"].includes(to.path) ? "/home" : true;
+  if (isAuthDisabled()) return to.path === "/login" ? "/home" : true;
   if (to.path === "/login") return me ? "/home" : true;
-  if (me && to.path === "/admin" && (!me.user.isAdmin || me.desktopShare)) return "/home";
   return me ? true : "/login";
 });
 export default router;

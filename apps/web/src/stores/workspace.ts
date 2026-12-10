@@ -1,3 +1,4 @@
+import type {} from "pinia-plugin-persistedstate";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import axios from "axios";

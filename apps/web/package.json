@@ -73,5 +73,20 @@
     "unplugin-vue-components": "^32.1.0",
     "vite": "^8.2.2",
     "vue-tsc": "^3.3.11"
+  },
+  "exports": {
+    "./session": "./src/lib/session.ts",
+    "./settings": "./src/stores/settings.ts",
+    "./language": "./src/lib/i18n.ts",
+    "./theme.scss": "./src/assets/main.scss",
+    "./frontendAliases": "./frontendAliases.ts",
+    "./connectModel": "./src/components/connectModel/index.vue",
+    "./connectModelState": "./src/components/connectModel/state.ts",
+    "./languageModel": "./src/components/settings/panels/languageModel/index.vue",
+    "./mediaModel": "./src/components/settings/panels/mediaModel/index.vue",
+    "./modelSelection": "./src/components/settings/panels/modelSelection.vue",
+    "./providerDebug": "./src/components/settings/panels/developer/providerDebugDialog.vue",
+    "./pluginMarket": "./src/components/settings/panels/pluginMarket/index.vue",
+    "./pluginInstaller": "./src/components/settings/pluginInstaller.vue"
   }
 }

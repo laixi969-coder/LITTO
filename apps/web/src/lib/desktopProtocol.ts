@@ -1,16 +1,9 @@
+import type { PluginInstallRequest } from "@toonflow/server/desktop";
 import axios from "axios";
 import { t, translate } from "@toonflow/i18n/vue";
 import { h } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { invalidateNodeModels } from "@toonflow/nodes-scaffold/nodeAi";
-import type { PluginInstallRequest, PluginInstallType } from "@toonflow/server/desktop";
-
-declare global {
-  interface WindowEventMap {
-    "toonflow:install-plugin": CustomEvent<PluginInstallRequest>;
-    "toonflow:plugin-installed": CustomEvent<{ type: PluginInstallType; name: string }>;
-  }
-}
 
 export function registerDesktopProtocol() {
   const labels = { node: "节点", tool: "工具", skill: "技能", provider: "供应商", agent: "Agent" };

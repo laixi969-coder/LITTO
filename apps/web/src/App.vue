@@ -7,7 +7,7 @@
         </transition>
       </router-view>
       <ffmpegRequired />
-      <connectModel />
+      <connectModel v-if="canConfigureLocalModels()" />
       <updateBox
         v-if="updateBoxBuild && !installFailure"
         v-model="updateBoxVisible"
@@ -54,7 +54,7 @@ import tdesignAr from "tdesign-vue-next/es/locale/ar_KW";
 import { locale } from "@toonflow/i18n/vue";
 import type { updateSnapshot } from "@toonflow/server/desktop";
 import { chatLocale } from "@/lib/i18n";
-import { isDesktopShare } from "@/lib/session";
+import { canConfigureLocalModels, isDesktopShare } from "@/lib/session";
 import { saveSettings, settings, uiSettings } from "@/stores/settings";
 import { desktopUpdateSnapshot, stopDesktopUpdateObservation } from "@/stores/desktopUpdate";
 import { useMcpControl } from "@/lib/mcpControl";

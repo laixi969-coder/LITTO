@@ -2,7 +2,7 @@
   <main class="adminPage">
     <header class="pageHeader">
       <div><h1>管理后台</h1><p>{{ getMe()?.user.email }}</p></div>
-      <el-button @click="router.push('/home')">返回工作台</el-button>
+      <el-button @click="signOut">退出后台</el-button>
     </header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" showIcon />
     <el-button v-if="error" class="retryButton" :loading="loading" @click="load">重新读取</el-button>
@@ -14,6 +14,8 @@
       <el-tab-pane v-if="getMe()?.modelAccess.canManage" label="API 配置" name="api" lazy>
         <p class="description">在这里统一添加和管理 API，再设置平台默认模型、授权模型使用白名单。白名单账号无需单独配置。</p>
         <el-button type="primary" @click="openConnectModel()">添加 API</el-button>
+        <el-button @click="providerDebugVisible = true">供应商开发工具</el-button>
+        <providerDebug v-if="providerDebugVisible" v-model="providerDebugVisible" />
         <el-tabs class="providerTabs">
           <el-tab-pane label="文本 API"><languageModel :visible="activeTab === 'api'" /></el-tab-pane>
           <el-tab-pane label="视频审阅 API" lazy><languageModel :visible="activeTab === 'api'" purpose="videoReview" /></el-tab-pane>
@@ -120,6 +122,10 @@
           <div class="sectionActions"><el-button type="primary" :loading="saving === 'catalogue'" :disabled="!!saving && saving !== 'catalogue'" @click="saveCatalogue">保存套餐与积分包</el-button></div>
         </section>
       </el-tab-pane>
+      <el-tab-pane label="插件管理" name="plugins" lazy>
+        <pluginMarket :visible="activeTab === 'plugins'" />
+        <pluginInstaller />
+      </el-tab-pane>
       </template>
     </el-tabs>
     <p v-else-if="loading" role="status">正在读取管理设置…</p>
@@ -135,16 +141,20 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
-import { cloudRequest, getMe } from "@/lib/session";
-import { openConnectModel } from "@/components/connectModel/state";
+import { defineAsyncComponent, onMounted, reactive, ref } from "vue";
 
+import { ElMessage } from "element-plus";
+import { cloudRequest, getMe, logout } from "@toonflow/web/session";
+import { openConnectModel } from "@toonflow/web/connectModelState";
+
+const providerDebugVisible = ref(false);
+const providerDebug = defineAsyncComponent(() => import("@toonflow/web/providerDebug"));
+const pluginMarket = defineAsyncComponent(() => import("@toonflow/web/pluginMarket"));
+const pluginInstaller = defineAsyncComponent(() => import("@toonflow/web/pluginInstaller"));
 const operationsOverview = defineAsyncComponent(() => import("./operationsOverview.vue"));
-const languageModel = defineAsyncComponent(() => import("@/components/settings/panels/languageModel/index.vue"));
-const mediaModel = defineAsyncComponent(() => import("@/components/settings/panels/mediaModel/index.vue"));
-const modelSelection = defineAsyncComponent(() => import("@/components/settings/panels/modelSelection.vue"));
+const languageModel = defineAsyncComponent(() => import("@toonflow/web/languageModel"));
+const mediaModel = defineAsyncComponent(() => import("@toonflow/web/mediaModel"));
+const modelSelection = defineAsyncComponent(() => import("@toonflow/web/modelSelection"));
 
 type Price = { per1kTokens?: number; perImage?: number; perSecond?: number; perCall?: number };
 type SystemSettings = { modelWhitelist: string[]; accountWhitelist: { enabled: boolean; emails: string[] }; registrationOpen: boolean; defaultCredits: number; billingEnabled: boolean; creditsPerUsd: number; markup: number; platformTrial: { enabled: boolean; creditsPer1kTokens: number }; pricing: Record<string, Price> };
@@ -153,15 +163,14 @@ type Model = { id: string; name: string; providerId: string; price: Price; limit
 type Pack = { id: string; name: string; priceUsd: number; credits: number };
 type Plan = Pack & { period: string; storageGb: number };
 type Catalogue = { plans: Plan[]; packs: Pack[] };
-const router = useRouter();
-const route = useRoute();
 const canManageModels = !!getMe()?.modelAccess.canManage;
 const canViewOverview = !!getMe()?.user.isAdmin && canManageModels && !getMe()?.desktopShare;
 const defaultTab = canViewOverview ? "overview" : canManageModels ? "api" : "credits";
 const activeTab = ref(defaultTab);
-watch(() => route.query.tab, value => {
-  activeTab.value = canManageModels && ["api", "defaults", "modelWhitelist", "whitelist", "credits", "pricing"].includes(String(value)) ? String(value) : defaultTab;
-}, { immediate: true });
+async function signOut() {
+  try { await logout(); }
+  catch (cause) { ElMessage.error(cause instanceof Error ? cause.message : "退出失败"); }
+}
 const system = ref<SystemSettings>();
 const catalogue = ref<Catalogue>();
 const users = ref<Account[]>([]);

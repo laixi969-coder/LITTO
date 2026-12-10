@@ -55,7 +55,8 @@ MV 听歌识词可使用自托管 Speaches，无需用户提供商业 API Key。
 | 路径 | 说明 |
 | --- | --- |
 | `apps/server` | 服务端（Bun + Express）：Agent、生成、工作区、MCP |
-| `apps/web` | 前端（Vue 3 + Vite） |
+| `apps/web` | 网页和桌面端共用的创作工作台 |
+| `apps/admin` | 独立管理后台。通过 `bun run dev:admin` 启动，[部署与回滚](./apps/admin/deployment.md) |
 | `packages/*` | 节点、工具、供应商适配、技能、国际化等 |
 | `cloud/` | MILI MILI 云端能力原型（账号、积分账本、管理后台、连续性检查），迁移中 |
 | `legacy/` | 早期基于 infinite-canvas 的 React 版本，仅供参考 |

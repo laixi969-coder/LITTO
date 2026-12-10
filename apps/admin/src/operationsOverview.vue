@@ -385,7 +385,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { cloudRequest } from "@/lib/session";
+import { cloudRequest } from "@toonflow/web/session";
 import dailyChart from "./dailyChart.vue";
 import customerAnalysis from "./customerAnalysis.vue";
 import { money } from "./operationsFormat";

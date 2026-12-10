@@ -16,7 +16,7 @@
       </nav>
       <div class="railFooter">
         <el-button tag="a" href="#/pricing" text>套餐与积分</el-button>
-        <el-button v-if="canManageModels()" text :icon="IconPlugConnected" @click="openConnectModel()">{{ accounts && !shared ? "API 配置" : "接入模型" }}</el-button>
+        <el-button v-if="canConfigureLocalModels()" text :icon="IconPlugConnected" @click="openConnectModel()">接入自己的模型</el-button>
         <el-badge isDot :hidden="!hasDesktopUpdate"><el-button text :icon="IconSettings" @click="openSettings('ui')">设置</el-button></el-badge>
         <span>好戏，都在里头。</span>
       </div>
@@ -29,7 +29,6 @@
           <template v-if="accounts && !shared">
             <usageSummary />
             <el-text class="accountEmail" :title="me?.user.email">{{ me?.user.email }}</el-text>
-            <el-button v-if="me?.user.isAdmin" text @click="router.push('/admin')">管理后台</el-button>
             <el-button text @click="logout()">退出登录</el-button>
           </template>
         </div>
@@ -39,11 +38,11 @@
         <el-alert v-else-if="usingTrial" class="connectBanner" type="success" showIcon :closable="false">
           <template #title>平台送你 {{ platformTrial.credits }} 积分，现在就能开始写故事</template>
           <div class="connectBannerBody">
-            <span>写故事和剧本先用平台试用额度；生成图片和视频需要接入自己的模型。</span>
-            <el-button size="small" @click="openConnectModel('text')">接入自己的模型</el-button>
+            <span>写故事和剧本可使用平台试用额度。</span>
+            <el-button v-if="canConfigureLocalModels()" size="small" @click="openConnectModel('text')">接入自己的模型</el-button>
           </div>
         </el-alert>
-        <el-alert v-else-if="!shared && canManageModels() && needsModels && !bannerDismissed" class="connectBanner" type="warning" showIcon @close="dismissBanner">
+        <el-alert v-else-if="!shared && canConfigureLocalModels() && needsModels && !bannerDismissed" class="connectBanner" type="warning" showIcon @close="dismissBanner">
           <template #title>{{ trialExhausted ? "试用额度已用完，接入模型继续创作" : "接入模型，准备开拍" }}</template>
           <div class="connectBannerBody">
             <span>
@@ -324,7 +323,7 @@ import usageSummary from "@/components/usageSummary.vue";
 import workspacePreview from "@/components/workspacePreview.vue";
 import { getCanvasShots, type CanvasShot } from "@/lib/canvasShots";
 import { isCanvasFile } from "@/pages/workspace/canvasFile";
-import { canManageModels, getMe, isAuthDisabled, isDesktopShare, logout } from "@/lib/session";
+import { canConfigureLocalModels, getMe, isAuthDisabled, isDesktopShare, logout } from "@/lib/session";
 import { openConnectModel } from "@/components/connectModel/state";
 import { customProviders, loadPlatformTrial, modelChoices, platformTrial, settings as settingsStore } from "@/stores/settings";
 import workspacePicker from "./workspacePicker.vue";
@@ -520,8 +519,7 @@ async function createProject(fromPrompt = true, message = prompt.value, attachme
   if (creating.value || opening.value || (fromPrompt && !accounts && !workspaceDirectory.value)) return;
   // Sending an idea without a text model would just fail: take the person to the one-minute wizard instead.
   if (fromPrompt && (message.trim() || attachments.length) && !hasTextModel.value) {
-    if (!canManageModels()) return ElMessage.warning(me?.modelAccess.canUse ? "平台默认对话模型暂不可用，请联系超级管理员检查配置" : "尚未获得模型使用权限，请联系超级管理员加入模型使用白名单");
-    if (accounts && !shared && storyBrief && brief.subject.trim()) prompt.value = brief.subject.trim();
+    if (!canConfigureLocalModels()) return ElMessage.warning(me?.modelAccess.canUse ? "平台默认对话模型暂不可用，请联系超级管理员检查配置" : "尚未获得模型使用权限，请联系超级管理员加入模型使用白名单");
     return openConnectModel("text");
   }
   creating.value = true;

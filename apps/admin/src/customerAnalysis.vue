@@ -112,7 +112,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { cloudRequest } from "@/lib/session";
+import { cloudRequest } from "@toonflow/web/session";
 import { money } from "./operationsFormat";
 
 const props = defineProps<{ from: string; to: string; source: "receiptCosts" | "taskCosts" }>();
