@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { authOf, requireRole, type Role } from "../auth.ts";
+import { authOf } from "../auth.ts";
 import { all, audit, get, run, tx } from "../db.ts";
 import { body, ctx } from "../http.ts";
+import { queueWorkspacePurge, sweepWorkspacePurges } from "../storage.ts";
 import { bad, conflict, forbidden, notFound, now, ulid } from "../util.ts";
 
 /** P2: team workspaces + full RBAC. Roles: OWNER > ADMIN > EDITOR > VIEWER (enforced server-side by requireRole in every handler). */
@@ -41,8 +42,11 @@ team.post("/workspaces/current/members", async (c) => {
     const u = get("SELECT id FROM users WHERE email=? AND deleted_at IS NULL", email);
     if (u) {
         if (get("SELECT 1 FROM workspace_members WHERE workspace_id=? AND user_id=?", a.workspaceId, u.id)) throw conflict("already a member");
-        run("INSERT INTO workspace_members VALUES(?,?,?,?)", a.workspaceId, u.id, b.role, now());
-        au("member.add", u.id, { role: b.role });
+        tx(() => {
+            run("INSERT INTO workspace_members VALUES(?,?,?,?)", a.workspaceId, u.id, b.role, now());
+            run("UPDATE workspace_invites SET status='accepted' WHERE workspace_id=? AND email=? AND status='pending'", a.workspaceId, email);
+            au("member.add", u.id, { role: b.role });
+        });
         return c.json({ status: "added", email, role: b.role }, 201);
     }
     // Unknown email: invitation is applied on their first login.
@@ -51,15 +55,15 @@ team.post("/workspaces/current/members", async (c) => {
     return c.json({ status: "invited", email, role: b.role }, 201);
 });
 
-const targetMember = (c: any, minRole: Role) => {
-    const { a, audit: au } = ctx(c, minRole);
-    const m = get("SELECT * FROM workspace_members WHERE workspace_id=? AND user_id=?", a.workspaceId, c.req.param("userId"));
-    if (!m) throw notFound("member");
-    return { a, au, m };
-};
+function targetMember(workspaceId: string, userId: string) {
+    const member = get("SELECT * FROM workspace_members WHERE workspace_id=? AND user_id=?", workspaceId, userId);
+    if (!member) throw notFound("member");
+    return member;
+}
 team.patch("/workspaces/current/members/:userId", async (c) => {
-    const { a, au, m } = targetMember(c, "ADMIN");
+    const { a, audit: au } = ctx(c, "ADMIN");
     const b = await body(c, z.object({ role: ASSIGNABLE }));
+    const m = targetMember(a.workspaceId, c.req.param("userId"));
     if (m.role === "OWNER") throw forbidden("the owner's role cannot be changed");
     if (a.role === "ADMIN" && (m.role === "ADMIN" || b.role === "ADMIN")) throw forbidden("only the owner can manage admins");
     run("UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=?", b.role, a.workspaceId, m.user_id);
@@ -67,7 +71,8 @@ team.patch("/workspaces/current/members/:userId", async (c) => {
     return c.json({ ok: true });
 });
 team.delete("/workspaces/current/members/:userId", (c) => {
-    const { a, au, m } = targetMember(c, "ADMIN");
+    const { a, audit: au } = ctx(c, "ADMIN");
+    const m = targetMember(a.workspaceId, c.req.param("userId"));
     if (m.role === "OWNER") throw forbidden("the owner cannot be removed");
     if (a.role === "ADMIN" && m.role === "ADMIN") throw forbidden("only the owner can remove admins");
     run("DELETE FROM workspace_members WHERE workspace_id=? AND user_id=?", a.workspaceId, m.user_id);
@@ -102,7 +107,6 @@ team.delete("/workspaces/current", async (c) => {
     const w = get("SELECT kind FROM workspaces WHERE id=?", a.workspaceId)!;
     if (w.kind === "personal") throw bad("delete your account to remove a personal workspace");
     await body(c, z.object({ confirm: z.literal("DELETE") }));
-    const { queueWorkspacePurge, sweepWorkspacePurges } = await import("../storage.ts");
     tx(() => {
       run("UPDATE workspaces SET deleted_at=? WHERE id=?", now(), a.workspaceId);
       queueWorkspacePurge(a.workspaceId);
@@ -111,4 +115,3 @@ team.delete("/workspaces/current", async (c) => {
     void sweepWorkspacePurges();
     return c.json({ ok: true });
 });
-void requireRole;

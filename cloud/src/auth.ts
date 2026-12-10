@@ -345,7 +345,9 @@ function resolveSessionHash(hash: string, wantedWorkspace?: string | null): Auth
     if (!accountAllowed(s.email, !!s.is_admin)) return null;
     const m = wantedWorkspace
         ? get("SELECT m.workspace_id, m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_id=? AND w.deleted_at IS NULL", wantedWorkspace, s.user_id)
-        : get("SELECT m.workspace_id, m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? AND w.deleted_at IS NULL ORDER BY w.created_at LIMIT 1", s.user_id);
+        : get(`SELECT m.workspace_id, m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id
+            WHERE m.user_id=? AND w.deleted_at IS NULL
+            ORDER BY (w.kind='personal' AND w.owner_id=m.user_id) DESC, w.created_at, w.id LIMIT 1`, s.user_id);
     if (!m) throw forbidden("not a member of this workspace");
     return { user: { id: s.user_id, email: s.email, isAdmin: !!s.is_admin }, workspaceId: m.workspace_id, role: m.role };
 }

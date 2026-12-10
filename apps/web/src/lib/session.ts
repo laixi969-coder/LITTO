@@ -3,17 +3,28 @@ export type Me = { desktopShare?: { passwordRequired: boolean }; modelAccess: { 
 
 let me: Me | null = null;
 let authDisabled = false;
-let loaded = false;
+let sessionRequest: Promise<Me | null> | undefined;
 
-export async function loadMe(force = false): Promise<Me | null> {
-  if (loaded && !force) return me;
-  try {
-    const response = await fetch("/cloud/auth/me", { credentials: "same-origin" });
-    if (response.status === 404) { authDisabled = true; me = null; }
-    else me = response.ok ? await response.json() : null;
-  } catch { me = null; }
-  loaded = true;
+async function readSession(): Promise<Me | null> {
+  authDisabled = false;
+  const response = await fetch("/cloud/auth/me", { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok && response.status !== 401 && response.status !== 404) {
+    throw new Error(`读取账号会话失败（HTTP ${response.status}）`);
+  }
+  me = response.ok ? await response.json() : null;
+  authDisabled = response.status === 404;
   return me;
+}
+
+export function loadMe(force = false): Promise<Me | null> {
+  if (sessionRequest && !force) return sessionRequest;
+  // 登录后的强制刷新排在已有查询之后，避免迟到的响应覆盖新账号。
+  const request = sessionRequest ? sessionRequest.then(readSession, readSession) : readSession();
+  sessionRequest = request;
+  void request.catch(() => {
+    if (sessionRequest === request) sessionRequest = undefined;
+  });
+  return request;
 }
 export const getMe = () => me;
 export const isDesktopShare = () => !!me?.desktopShare;
@@ -37,7 +48,13 @@ export async function verifyPassword(email: string, password: string) {
   await post("/auth/password/login", { email, password, client: "web" });
   if (!await loadMe(true)) throw new Error("密码已通过验证，但工作台未能建立会话。请重新打开应用。");
 }
-export async function logout() { await post("/auth/logout", {}); me = null; location.hash = "#/login"; location.reload(); }
+export async function logout() {
+  await post("/auth/logout", {});
+  me = null;
+  sessionRequest = undefined;
+  location.hash = "#/login";
+  location.reload();
+}
 
 /** 请求绑定页面加载时的账号，其他标签页更换 Cookie 后拒绝跨账号操作并保留草稿。 */
 export function registerSessionGuard() {

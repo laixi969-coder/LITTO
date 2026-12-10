@@ -161,6 +161,17 @@ CREATE INDEX IF NOT EXISTS idx_usage_actor_time ON usage_events(user_id, created
 CREATE INDEX IF NOT EXISTS idx_jobs_actor_finished ON generation_jobs(created_by, finished_at) WHERE status='SUCCEEDED';
 CREATE INDEX IF NOT EXISTS idx_login_actor_time ON audit_logs(actor_id, created_at) WHERE action='auth.login';`;
     } },
+    // 旧版直接添加已开户的成员时可能留下待处理邀请，包括后来已离开或被移除的成员。
+    { id: "0020_consumedWorkspaceInvites", sql: `
+WITH decisions AS (
+    SELECT workspace_id,user_id,created_at FROM workspace_members
+    UNION ALL SELECT workspace_id,target,created_at FROM audit_logs WHERE action IN ('member.add','member.remove')
+)
+UPDATE workspace_invites SET status='accepted' WHERE id IN (
+    SELECT i.id FROM decisions d JOIN users u ON u.id=d.user_id
+    JOIN workspace_invites i ON i.workspace_id=d.workspace_id AND i.email=u.email
+    WHERE i.status='pending' AND d.created_at>=i.created_at
+);` },
 ];
 
 export const db = await openSqlite(config.dbFile);
@@ -192,18 +203,20 @@ export const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
 let depth = 0;
 /** Re-entrant transaction: the outermost call BEGINs, nested calls use SAVEPOINTs. */
 export function tx<T>(fn: () => T): T {
+    const outermost = depth === 0;
     const sp = `sp${depth}`;
-    db.exec(depth === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${sp}`);
+    db.exec(outermost ? "BEGIN IMMEDIATE" : `SAVEPOINT ${sp}`);
     depth++;
     try {
         const r = fn();
-        depth--;
-        db.exec(depth === 0 ? "COMMIT" : `RELEASE ${sp}`);
+        db.exec(outermost ? "COMMIT" : `RELEASE ${sp}`);
         return r;
     } catch (e) {
-        depth--;
-        db.exec(depth === 0 ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
+        try { db.exec(outermost ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`); }
+        catch (rollbackError) { throw new AggregateError([e, rollbackError], "数据库事务与回滚均失败", { cause: e }); }
         throw e;
+    } finally {
+        depth--;
     }
 }
 
