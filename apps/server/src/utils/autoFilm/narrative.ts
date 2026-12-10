@@ -286,7 +286,7 @@ previousObservation 是明确前镜已采用候选的实际末态，须先对照
   }, AbortSignal.any([signal, AbortSignal.timeout(180000)]));
   for await (const _event of stream) { /* 消费完整结果，不将截断的检查记为通过。 */ }
   const result = await stream.result();
-  recordTextUsage({ ...result, provider: configured.providerId });
+  recordTextUsage({ ...result, provider: configured.providerId }, "autoFilm");
   if (result.stopReason !== "stop") throw new Error(result.errorMessage || "叙事检查未完整返回");
   const text = result.content.filter(part => part.type === "text").map(part => part.text).join("");
   const review = narrativeReviewSchema.parse({ ...JSON.parse(text.trim().replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "")), key: snapshot.key });

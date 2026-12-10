@@ -1,5 +1,6 @@
 import { all, get, run, setting } from "./db.ts";
 import { now, ulid } from "./util.ts";
+import { usesPlatformMediaBilling } from "./config.ts";
 
 /**
  * Usage & spend receipts (BYOK model: the user pays their own provider, so MILI MILI records WHAT was used, not credits).
@@ -7,24 +8,29 @@ import { now, ulid } from "./util.ts";
  * in the `pricing` system setting ({"providerId/modelId": {perImage?, perSecond?, perCall?}}). Nothing is guessed.
  */
 export type UsageEvent = { workspaceId: string; userId?: string | null; kind: "image" | "video" | "audio" | "text"; providerId?: string; modelId?: string; units: number; unit: "image" | "second" | "token" | "call"; costUsd?: number | null; status?: "ok" | "error" | "cancelled"; durationMs?: number; project?: string; detail?: Record<string, unknown> };
-type Price = { perImage?: number; perSecond?: number; perCall?: number };
+type Price = { perImage?: number; perSecond?: number; perCall?: number; per1kTokens?: number };
 
-function priced(e: UsageEvent): number | null {
-    if (typeof e.costUsd === "number" && e.costUsd > 0) return e.costUsd;
+function receiptPrice(e: UsageEvent) {
+    if (typeof e.costUsd === "number" && Number.isFinite(e.costUsd) && e.costUsd >= 0) return { cost: e.costUsd, costSource: "model" };
     const p = setting<Record<string, Price>>("pricing", {})[`${e.providerId}/${e.modelId}`];
-    if (!p) return null;
-    if (e.unit === "image" && p.perImage !== undefined) return p.perImage * e.units;
-    if (e.unit === "second" && p.perSecond !== undefined) return p.perSecond * e.units;
-    if (p.perCall !== undefined) return p.perCall;
-    return null;
+    const unitKey = { image: "perImage", second: "perSecond", token: "per1kTokens", call: "perCall" } as const;
+    const unit = p?.[unitKey[e.unit]] != null ? unitKey[e.unit] : "perCall";
+    const rate = p?.[unit];
+    if (rate == null) return { cost: null, costSource: null };
+    const quantity = unit === "perCall" ? 1 : unit === "per1kTokens" ? e.units / 1000 : e.units;
+    return { cost: rate * quantity, costSource: "rate", rate, rateUnit: unit };
 }
 
 export function recordUsage(e: UsageEvent) {
     // ACT: 复用现有 detail，按工作区 O(n) 去重任务回执；规模增长时迁移为 job_id 唯一索引。
     if (typeof e.detail?.jobId === "string" && (e.status ?? "ok") === "ok"
         && get("SELECT id FROM usage_events WHERE workspace_id=? AND status='ok' AND json_extract(detail,'$.jobId')=?", e.workspaceId, e.detail.jobId)) return;
+    const { cost, ...price } = receiptPrice(e);
+    const detail = { ...e.detail, ...price,
+        // 工作台回执来自管理员共享连接；分享版由本机使用者配置连接。历史回执保留原有归属。
+        payer: usesPlatformMediaBilling() ? "platform" : "workspace" };
     run("INSERT INTO usage_events(id,workspace_id,user_id,kind,provider_id,model_id,units,unit,cost_usd,status,duration_ms,project,detail,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        ulid(), e.workspaceId, e.userId ?? null, e.kind, e.providerId ?? null, e.modelId ?? null, e.units, e.unit, priced(e), e.status ?? "ok", e.durationMs ?? null, e.project ?? null, e.detail ? JSON.stringify(e.detail) : null, now());
+        ulid(), e.workspaceId, e.userId ?? null, e.kind, e.providerId ?? null, e.modelId ?? null, e.units, e.unit, cost, e.status ?? "ok", e.durationMs ?? null, e.project ?? null, JSON.stringify(detail), now());
 }
 
 export function summary(workspaceId: string | null, days = 30, period?: "month") {

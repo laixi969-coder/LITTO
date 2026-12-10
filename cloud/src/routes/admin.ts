@@ -11,6 +11,8 @@ import { trialReport } from "../trial.ts";
 import { scoped } from "../db.ts";
 import { bad, forbidden, notFound, now } from "../util.ts";
 import { snapshot } from "../metrics.ts";
+import { customerList, customerModels, modelTrend, operationsReport } from "../operations.ts";
+import { isShareDesktop } from "../config.ts";
 
 export const admin = new Hono();
 admin.use("*", requireAdmin);
@@ -21,6 +23,33 @@ admin.use("*", async (c, next) => {
 });
 const actor = (c: any) => authOf(c).user.id;
 const priceSchema = z.object({ perImage: z.number().finite().nonnegative().optional(), perSecond: z.number().finite().nonnegative().optional(), perCall: z.number().finite().nonnegative().optional() }).catchall(z.number().finite().nonnegative());
+
+admin.use("/operations/*", async (c, next) => {
+    if (isShareDesktop() || !modelPermissions(actor(c)).canManage) throw forbidden("仅超级管理员可以查看运营总览");
+    c.header("Cache-Control", "private, no-store");
+    await next();
+});
+admin.get("/operations", (c) => c.json(operationsReport(c.req.query("from"), c.req.query("to"))));
+const periodQuery = z.object({ from: z.string(), to: z.string(), source: z.enum(["receiptCosts", "taskCosts"]) });
+admin.get("/operations/customers", (c) => {
+    const q = periodQuery.extend({ search: z.string().trim().max(254).default(""),
+        segment: z.enum(["", "unactivated", "new", "retained", "returned", "dormant"]).default(""),
+        page: z.coerce.number().int().min(1).max(1000000).default(1) }).safeParse(c.req.query());
+    if (!q.success) throw bad("客户筛选条件无效");
+    const { from, to, source, search, segment, page } = q.data;
+    return c.json(customerList(from, to, source, search, segment, page));
+});
+admin.get("/operations/customers/:id/models", (c) => {
+    const q = periodQuery.safeParse(c.req.query());
+    if (!q.success) throw bad("客户成本查询条件无效");
+    return c.json(customerModels(q.data.from, q.data.to, q.data.source, c.req.param("id")));
+});
+admin.get("/operations/modelTrend", (c) => {
+    const query = periodQuery.extend({ kind: z.string().min(1).max(100), provider: z.string().max(1024).optional(), model: z.string().max(1024).optional() }).safeParse(c.req.query());
+    if (!query.success) throw bad("模型趋势筛选无效");
+    const { from, to, source, kind, provider, model } = query.data;
+    return c.json(modelTrend(from, to, source, kind, provider, model));
+});
 
 admin.get("/dashboard", (c) => {
     const one = (sql: string, ...p: any[]) => get(sql, ...p)!;

@@ -202,7 +202,7 @@ export async function readVideo(configured: ReturnType<typeof getConfiguredModel
   }, reviewSignal, bytes ? [{ dataType: "VIDEO", value: `data:${mime};base64,${bytes.toString("base64")}` }] : [], "videoReview");
   for await (const _event of stream) { /* 完整视频由协议适配器发送。 */ }
   const result = await stream.result();
-  recordTextUsage({ ...result, provider: configured.providerId });
+  recordTextUsage({ ...result, provider: configured.providerId }, "autoFilm");
   if (result.stopReason !== "stop") {
     const message = result.errorMessage || "完整声画审阅未完成";
     const status = Number(/^\s*(?:HTTP\s*)?([45]\d{2})\b/i.exec(message)?.[1]) || (/access_denied|api.?key restrictions|forbidden/i.test(message) ? 403 : 502);

@@ -137,7 +137,7 @@ export async function reviewStoryText(runtime: ModelRuntime, model: Model<Api>, 
       feedback = "上次审读请求超时或连接失败，请重试并仅提交审读结论。";
       continue;
     }
-    recordTextUsage(message);
+    recordTextUsage(message, "storyReview");
     if (message.stopReason === "error") access?.failed(message.errorMessage);
     if (message.stopReason === "error" || message.stopReason === "aborted") {
       if (signal.aborted) throw new Error(message.errorMessage || "故事审读已取消");
@@ -208,7 +208,7 @@ export async function reviewStoryText(runtime: ModelRuntime, model: Model<Api>, 
         messages: [{ role: "user", content: JSON.stringify({ text: evidenceText, passages: labeledPassages, review }), timestamp: Date.now() }],
         tools: [{ name: "submitReviewFacts", description: "核对审稿依据是否忠于正文；quote填写正文片段id，由程序回填原文，不修改故事", parameters: z.toJSONSchema(factSchema.extend({ errors: z.array(factSchema.shape.errors.element.extend({ quote: passageId })).max(8) }), { io: "input", target: "draft-07" }) }],
       }, { maxTokens: 3072, signal: attemptSignal });
-      recordTextUsage(audit);
+      recordTextUsage(audit, "storyReview");
       if (audit.stopReason === "error") access?.failed(audit.errorMessage);
       if (audit.stopReason === "error" || audit.stopReason === "aborted") { feedback = "审稿事实复核请求失败或超时，请重新核对正文后提交。"; continue; }
       const factCall = audit.content.find(part => part.type === "toolCall" && part.name === "submitReviewFacts");

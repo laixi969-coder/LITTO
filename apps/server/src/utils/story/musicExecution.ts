@@ -35,7 +35,7 @@ export async function repairMusicScenes(runtime: ModelRuntime, model: Model<Api>
       }, { maxTokens: Math.min(model.maxTokens, 4096), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000),
         ...(model.id === "qwen3.8-flash" && model.api === "openai-completions" ? { onPayload: (payload: unknown) => ({ ...payload as object, tool_choice: { type: "function", function: { name: "submitMusicScene" } } }) } : {}),
       });
-      recordTextUsage(response);
+      recordTextUsage(response, "music");
       signal?.throwIfAborted();
       const call = response.content.find(part => part.type === "toolCall" && part.name === "submitMusicScene");
       const value = call?.type === "toolCall" ? call.arguments : undefined;
@@ -91,7 +91,7 @@ export async function reviewMusicExecution(runtime: ModelRuntime, model: Model<A
   }, { maxTokens: Math.min(model.maxTokens, 6144),
     ...(model.id === "qwen3.8-flash" && model.api === "openai-completions" ? { onPayload: (payload: unknown) => ({ ...payload as object, tool_choice: { type: "function", function: { name: "submitMusicExecutionReview" } } }) } : {}),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000) });
-  recordTextUsage(response);
+  recordTextUsage(response, "music");
   signal?.throwIfAborted();
   const call = response.content.find(part => part.type === "toolCall" && part.name === "submitMusicExecutionReview");
   let value: unknown = call?.type === "toolCall" ? call.arguments : undefined;
@@ -128,7 +128,7 @@ export async function reviewMusicExecution(runtime: ModelRuntime, model: Model<A
     }, { maxTokens: Math.min(model.maxTokens, 6144), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000),
       ...(model.id === "qwen3.8-flash" && model.api === "openai-completions" ? { onPayload: (payload: unknown) => ({ ...payload as object, tool_choice: { type: "function", function: { name: "submitMusicExecutionFacts" } } }) } : {}),
     });
-    recordTextUsage(audit);
+    recordTextUsage(audit, "music");
     signal?.throwIfAborted();
     const auditCall = audit.content.find(part => part.type === "toolCall" && part.name === "submitMusicExecutionFacts");
     const checked = verificationSchema.safeParse(auditCall?.type === "toolCall" ? auditCall.arguments : undefined);

@@ -109,7 +109,7 @@ export async function distillConcisePrompt(
       }, AbortSignal.timeout(60000));
       for await (const _event of stream) { /* 等待语言模型完成蒸馏 */ }
       const result = await stream.result();
-      recordTextUsage({ ...result, provider: configured.providerId });
+      recordTextUsage({ ...result, provider: configured.providerId }, "prompt");
       if (result.stopReason !== "stop") throw new Error(result.errorMessage || "语言模型未完成 Midjourney 提示词精简");
       const concise = result.content.filter(part => part.type === "text").map(part => part.text).join("")
         .trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\s+--[a-z]+\b[^\n]*/gi, "").replace(/\s+/g, " ").trim();
@@ -161,7 +161,7 @@ export async function optimizeCompiledPrompt(directory: string, sections: Record
       const stream = streamAi(configured, { systemPrompt: `你是电影提示词编辑。仅压缩输入的镜头背景和视觉设定，去重并合并同义表述，优先保留具体人物身份、服饰、光源与受光关系、肤色与材质响应、影调、参考用途及明确禁止事项。不能增加剧情、改变动作、对白或约束。只输出压缩后的正文，不要代码块或解释，最多 ${budget} 字符。`, messages: [{ role: "user", timestamp: Date.now(), content: [{ type: "text", text: JSON.stringify(source) }] }] }, AbortSignal.timeout(90000));
       for await (const _event of stream) { /* 等待语言模型完成精简 */ }
       const result = await stream.result();
-      recordTextUsage({ ...result, provider: configured.providerId });
+      recordTextUsage({ ...result, provider: configured.providerId }, "prompt");
       if (result.stopReason !== "stop") throw new Error(result.errorMessage || "语言模型未完成提示词精简");
       const compact = result.content.filter(part => part.type === "text").map(part => part.text).join("").trim();
       if (!compact || compact.length > budget || compact.startsWith("```")) throw new Error("自动精简结果为空或仍超出模型限制");

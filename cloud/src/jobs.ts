@@ -249,7 +249,12 @@ async function execute(jobId: string) {
         if (!taskId) {
             try { await narrativeUnchanged?.(); }
             catch (cause) { throw Object.assign(cause as Error, { retryable: false, fallbackAllowed: false }); }
-            if (submitting) authorizeSubmission();
+            if (submitting) {
+                authorizeSubmission();
+                const payer = job.providerId === "workspaceMedia" ? (usesPlatformMediaBilling() ? "platform" : "workspace")
+                    : adapter.requiresKey && cred ? (cred.scope === "platform" ? "platform" : "workspace") : null;
+                run("UPDATE generation_jobs SET cost_payer=? WHERE id=?", payer, jobId);
+            }
             if (job.providerId !== "workspaceMedia") {
                 if (p.remoteTask && !["failed", "rejected"].includes(p.remoteTask.status)) throw Object.assign(new Error("供应商提交结果待核查，不能重复提交"), { retryable: false, fallbackAllowed: false });
                 run("UPDATE generation_jobs SET parameters=? WHERE id=?", j({ ...p, remoteTask: { status: "submitting", updatedAt: now() } }), jobId);
@@ -383,7 +388,7 @@ async function fail(job: any, err: Error & { retryable?: boolean; timeout?: bool
             tx(() => {
                 release(cur.workspace_id, cur.id, cur.held, "fallback re-price");
                 hold(cur.workspace_id, cur.id, est.credits);
-                run("UPDATE generation_jobs SET status='QUEUED', provider_id=?, model_id=?, model_version=?, attempts=0, provider_task_id=NULL, run_after=?, estimated_cost=?, held=?, parameters=?, fallback_chain=?, error=? WHERE id=?", nm.provider_id, next.modelId, nm.external_model_id, now(), est.usd, est.credits, j({ ...p, excluded }), j([...chain, next.modelId]), `fallback from ${cur.model_id}: ${err.message}`.slice(0, 300), cur.id);
+                run("UPDATE generation_jobs SET status='QUEUED', provider_id=?, model_id=?, model_version=?, cost_payer=NULL, attempts=0, provider_task_id=NULL, run_after=?, estimated_cost=?, held=?, parameters=?, fallback_chain=?, error=? WHERE id=?", nm.provider_id, next.modelId, nm.external_model_id, now(), est.usd, est.credits, j({ ...p, excluded }), j([...chain, next.modelId]), `fallback from ${cur.model_id}: ${err.message}`.slice(0, 300), cur.id);
             });
             return;
         }

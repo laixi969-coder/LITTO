@@ -681,7 +681,7 @@ export async function generateMediaDirect(
     if (story.approvedId || story.revisions.length) throw new Error("叙事镜头须通过项目生成队列执行完整检查，不能直接调用供应商绕过叙事审查");
   }
   const started = Date.now();
-  const base = { kind: mediaType, providerId: request.providerId, modelId: request.modelId, durationMs: 0, ...(execution ? { detail: { jobId: execution.jobId } } : {}) };
+  const base = { kind: mediaType, providerId: request.providerId, modelId: request.modelId, durationMs: 0, detail: { jobId: execution?.jobId, feature: autoFilmScope.getStore() ? "autoFilm" : request.voiceLineId ? "voice" : request.purpose ?? mediaType } };
   let releaseVoice: (() => void) | undefined;
   try {
     signal?.throwIfAborted();

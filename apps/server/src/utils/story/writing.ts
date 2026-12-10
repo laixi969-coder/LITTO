@@ -86,7 +86,7 @@ export async function writeStoryDraft(brief: string, direction: string, provider
       ...(musicFilm && model.id === "qwen3.8-flash" && model.api === "openai-completions" ? { onPayload: (payload: unknown) => ({ ...payload as object, tool_choice: { type: "function", function: { name: "submitMusicStoryPlan" } } }) } : {}),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300000)]) : AbortSignal.timeout(300000) });
     stageDurations.push({ stage: attempt ? "planCorrection" : "plan", durationMs: Math.round(performance.now() - started) });
-    recordTextUsage(first);
+    recordTextUsage(first, "story");
     signal?.throwIfAborted();
     firstStopReason = first.stopReason;
     const planText = readText(first.content);
@@ -132,7 +132,7 @@ export async function writeStoryDraft(brief: string, direction: string, provider
       messages: [{ role: "user", content: `用户要求、创作限制与同一工作法：\n${JSON.stringify(input)}\n\n已确定的场面节拍与事实清单：\n${beats}`, timestamp: Date.now() }],
     }, { reasoning, maxTokens: model.maxTokens, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300000)]) : AbortSignal.timeout(300000) });
     stageDurations.push({ stage: "draft", durationMs: Math.round(performance.now() - started) });
-    recordTextUsage(second);
+    recordTextUsage(second, "story");
     signal?.throwIfAborted();
     secondStopReason = second.stopReason;
     written = readText(second.content);
@@ -167,7 +167,7 @@ export async function writeStoryDraft(brief: string, direction: string, provider
               ...(model.id === "qwen3.8-flash" && model.api === "openai-completions" ? { onPayload: (payload: unknown) => ({ ...payload as object, tool_choice: { type: "function", function: { name: "submitMusicDraft" } } }) } : {}),
               signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300000)]) : AbortSignal.timeout(300000) });
             stageDurations.push({ stage: "revision", durationMs: Math.round(performance.now() - started) });
-            recordTextUsage(revision);
+            recordTextUsage(revision, "story");
             signal?.throwIfAborted();
             revisionStopReason = revision.stopReason;
             const call = revision.content.find(part => part.type === "toolCall" && part.name === "submitMusicDraft");

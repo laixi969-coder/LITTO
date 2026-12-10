@@ -153,6 +153,14 @@ UPDATE media AS m SET owner_id=(SELECT CASE WHEN count(DISTINCT owner_id)=1 THEN
     FROM portraitOwners WHERE workspace_id=m.workspace_id AND media_id=m.id)
 WHERE project_id IS NULL AND EXISTS (SELECT 1 FROM portraitOwners WHERE workspace_id=m.workspace_id AND media_id=m.id AND owner_id IS NOT NULL);
 CREATE INDEX idx_library_owner ON library_assets(workspace_id, owner_id);` },
+    { id: "0019_operationsCosts", sql: () => {
+        const hasPayer = db.prepare("PRAGMA table_info(generation_jobs)").all().some(column => column.name === "cost_payer");
+        return `${hasPayer ? "" : "ALTER TABLE generation_jobs ADD COLUMN cost_payer TEXT;"}
+CREATE INDEX IF NOT EXISTS idx_usage_time ON usage_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_actor_time ON usage_events(user_id, created_at) WHERE status='ok';
+CREATE INDEX IF NOT EXISTS idx_jobs_actor_finished ON generation_jobs(created_by, finished_at) WHERE status='SUCCEEDED';
+CREATE INDEX IF NOT EXISTS idx_login_actor_time ON audit_logs(actor_id, created_at) WHERE action='auth.login';`;
+    } },
 ];
 
 export const db = await openSqlite(config.dbFile);

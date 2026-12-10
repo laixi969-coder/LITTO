@@ -41,7 +41,7 @@ export async function runText(o: { workspaceId: string; projectId: string | null
     const t0 = Date.now();
     tx(() => {
         hold(o.workspaceId, id, est);
-        s.insert("generation_jobs", { id, project_id: o.projectId, kind: "text", provider_id: prov.id, model_id: m.id, model_version: m.external_model_id, compiled_prompt: o.prompt.slice(0, 4000), parameters: { label: o.label }, input_refs: [], status: "RUNNING", attempts: 1, max_attempts: 1, run_after: now(), estimated_cost: 0, held: est, created_by: o.actor, fallback_chain: [m.id], started_at: now() });
+        s.insert("generation_jobs", { id, project_id: o.projectId, kind: "text", provider_id: prov.id, model_id: m.id, model_version: m.external_model_id, compiled_prompt: o.prompt.slice(0, 4000), parameters: { label: o.label }, input_refs: [], status: "RUNNING", attempts: 1, max_attempts: 1, run_after: now(), estimated_cost: JSON.parse(m.price).perCall ?? null, cost_payer: ad.requiresKey && cred ? (platformFunded ? "platform" : "workspace") : null, held: est, created_by: o.actor, fallback_chain: [m.id], started_at: now() });
     });
     try {
         const sub = await ad.submit({ kind: "text", externalModelId: m.external_model_id, prompt: prov.adapter === "mock" && o.mockEcho ? `${o.prompt}\n<<ECHO_JSON>>${o.mockEcho}` : o.prompt, signal: AbortSignal.timeout(prov.timeout_ms), params: { system: o.system, json: !!o.json, maxOutputTokens: JSON.parse(m.limits ?? "{}").maxOutputTokens ?? 4096 }, inputs, apiKey: cred ? secretOf(cred) : undefined, baseUrl: prov.base_url, attempt: 1, label: o.label });

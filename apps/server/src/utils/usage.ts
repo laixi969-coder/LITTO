@@ -13,8 +13,8 @@ export function recordUsage(event: UsageInput) {
 }
 
 /** 展示用量；平台积分已在实际模型请求入口结算，此处不能因重复消息或子任务汇总再次扣费。 */
-export function recordTextUsage(message: { provider?: string; model?: string; stopReason?: string; usage?: { totalTokens?: number; cost?: { total?: number } } }) {
+export function recordTextUsage(message: { provider?: string; model?: string; stopReason?: string; usage?: { totalTokens?: number; cost?: { total?: number } } }, feature = "text", jobId?: string) {
   const tokens = message.usage?.totalTokens ?? 0;
   if (!tokens) return;
-  recordUsage({ kind: "text", providerId: message.provider, modelId: message.model, units: tokens, unit: "token", costUsd: message.usage?.cost?.total || null, status: message.stopReason === "error" ? "error" : message.stopReason === "aborted" ? "cancelled" : "ok" });
+  recordUsage({ kind: "text", detail: { feature, jobId }, providerId: message.provider, modelId: message.model, units: tokens, unit: "token", costUsd: message.usage?.cost?.total || null, status: message.stopReason === "error" ? "error" : message.stopReason === "aborted" ? "cancelled" : "ok" });
 }

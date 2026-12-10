@@ -6,7 +6,11 @@
     </header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" showIcon />
     <el-button v-if="error" class="retryButton" :loading="loading" @click="load">重新读取</el-button>
-    <el-tabs v-if="system" v-model="activeTab" class="adminTabs">
+    <el-tabs v-if="system || canViewOverview" v-model="activeTab" class="adminTabs">
+      <el-tab-pane v-if="canViewOverview" label="运营总览" name="overview" lazy>
+        <operationsOverview v-if="activeTab === 'overview'" @pricing="activeTab = 'pricing'" />
+      </el-tab-pane>
+      <template v-if="system">
       <el-tab-pane v-if="getMe()?.modelAccess.canManage" label="API 配置" name="api" lazy>
         <p class="description">在这里统一添加和管理 API，再设置平台默认模型、授权模型使用白名单。白名单账号无需单独配置。</p>
         <el-button type="primary" @click="openConnectModel()">添加 API</el-button>
@@ -94,7 +98,7 @@
           <el-table :data="usagePrices">
             <el-table-column label="供应商 ID" minWidth="180"><template #default="scope"><el-input v-model="scope.row.providerId" :disabled="!!saving" aria-label="用量供应商 ID" /></template></el-table-column>
             <el-table-column label="模型 ID" minWidth="200"><template #default="scope"><el-input v-model="scope.row.modelId" :disabled="!!saving" aria-label="用量模型 ID" /></template></el-table-column>
-            <el-table-column v-for="rate in rates" :key="rate.key" :label="rate.label" minWidth="180"><template #default="scope"><el-input-number v-model="scope.row.price[rate.key]" :min="0" :precision="6" :controls="false" :disabled="!!saving" :aria-label="`用量 ${rate.label}`" /></template></el-table-column>
+            <el-table-column v-for="rate in usageRates" :key="rate.key" :label="rate.label" minWidth="180"><template #default="scope"><el-input-number v-model="scope.row.price[rate.key]" :min="0" :precision="6" :controls="false" :disabled="!!saving" :aria-label="`用量 ${rate.label}`" /></template></el-table-column>
             <el-table-column label="操作" width="90"><template #default="scope"><el-button link :disabled="!!saving" @click="usagePrices.splice(scope.$index, 1)">移除</el-button></template></el-table-column>
           </el-table>
           <div class="sectionActions"><el-button :disabled="!!saving" @click="usagePrices.push({ providerId: '', modelId: '', price: {} })">添加单价</el-button><el-button type="primary" :loading="saving === 'usage'" :disabled="!!saving && saving !== 'usage'" @click="saveUsagePrices">保存用量单价</el-button></div>
@@ -116,6 +120,7 @@
           <div class="sectionActions"><el-button type="primary" :loading="saving === 'catalogue'" :disabled="!!saving && saving !== 'catalogue'" @click="saveCatalogue">保存套餐与积分包</el-button></div>
         </section>
       </el-tab-pane>
+      </template>
     </el-tabs>
     <p v-else-if="loading" role="status">正在读取管理设置…</p>
     <el-dialog v-model="adjustmentVisible" title="调整账户积分" width="min(480px, calc(100vw - 32px))" :closeOnClickModal="!saving" :showClose="!saving" alignCenter>
@@ -136,11 +141,12 @@ import { ElMessage } from "element-plus";
 import { cloudRequest, getMe } from "@/lib/session";
 import { openConnectModel } from "@/components/connectModel/state";
 
+const operationsOverview = defineAsyncComponent(() => import("./operationsOverview.vue"));
 const languageModel = defineAsyncComponent(() => import("@/components/settings/panels/languageModel/index.vue"));
 const mediaModel = defineAsyncComponent(() => import("@/components/settings/panels/mediaModel/index.vue"));
 const modelSelection = defineAsyncComponent(() => import("@/components/settings/panels/modelSelection.vue"));
 
-type Price = { perImage?: number; perSecond?: number; perCall?: number };
+type Price = { per1kTokens?: number; perImage?: number; perSecond?: number; perCall?: number };
 type SystemSettings = { modelWhitelist: string[]; accountWhitelist: { enabled: boolean; emails: string[] }; registrationOpen: boolean; defaultCredits: number; billingEnabled: boolean; creditsPerUsd: number; markup: number; platformTrial: { enabled: boolean; creditsPer1kTokens: number }; pricing: Record<string, Price> };
 type Account = { id: string; email: string; status: string; is_admin: number; workspace_id: string | null; balance: number; held: number };
 type Model = { id: string; name: string; providerId: string; price: Price; limits: { workspaceExecution?: boolean } };
@@ -149,9 +155,12 @@ type Plan = Pack & { period: string; storageGb: number };
 type Catalogue = { plans: Plan[]; packs: Pack[] };
 const router = useRouter();
 const route = useRoute();
-const activeTab = ref(getMe()?.modelAccess.canManage ? "api" : "whitelist");
+const canManageModels = !!getMe()?.modelAccess.canManage;
+const canViewOverview = !!getMe()?.user.isAdmin && canManageModels && !getMe()?.desktopShare;
+const defaultTab = canViewOverview ? "overview" : canManageModels ? "api" : "credits";
+const activeTab = ref(defaultTab);
 watch(() => route.query.tab, value => {
-  if (getMe()?.modelAccess.canManage && ["api", "defaults", "modelWhitelist"].includes(String(value))) activeTab.value = String(value);
+  activeTab.value = canManageModels && ["api", "defaults", "modelWhitelist", "whitelist", "credits", "pricing"].includes(String(value)) ? String(value) : defaultTab;
 }, { immediate: true });
 const system = ref<SystemSettings>();
 const catalogue = ref<Catalogue>();
@@ -171,6 +180,8 @@ const adjustment = reactive<{ amount: number | undefined; note: string }>({ amou
 const account = reactive({ email: "", password: "" });
 const rates = [{ key: "perImage", label: "每张图片" }, { key: "perSecond", label: "每秒视频" }, { key: "perCall", label: "每次调用" }] as const;
 
+const usageRates = [...rates, { key: "per1kTokens", label: "每千 Token" }] as const;
+
 async function load() {
   if (loading.value) return;
   loading.value = true;
@@ -178,7 +189,7 @@ async function load() {
   try {
     const [settings, accounts, modelList, prices] = await Promise.all([
       cloudRequest<SystemSettings>("/admin/system"), cloudRequest<Account[]>("/admin/users"),
-      cloudRequest<Model[]>("/admin/models"), cloudRequest<Catalogue>("/admin/plans"),
+      canManageModels ? cloudRequest<Model[]>("/admin/models") : [], cloudRequest<Catalogue>("/admin/plans"),
     ]);
     system.value = settings;
     users.value = accounts;

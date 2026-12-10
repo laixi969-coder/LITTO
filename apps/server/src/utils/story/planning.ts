@@ -54,7 +54,7 @@ export async function compareStoryPlans(task: string, proposals: unknown[], prov
     messages: [{ role: "user", content: JSON.stringify({ task, proposals }), timestamp: Date.now() }],
     tools: [{ name: "selectStoryPlan", description: "比较全部方案并选择或全部淘汰", parameters: z.toJSONSchema(schema) }],
   }, { maxTokens: 4096, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000) });
-  recordTextUsage(response);
+  recordTextUsage(response, "story");
   const call = response.content.find(item => item.type === "toolCall" && item.name === "selectStoryPlan");
   const parsed = schema.safeParse(call?.type === "toolCall" ? call.arguments : undefined);
   if (response.stopReason === "error" || response.stopReason === "aborted" || !parsed.success) throw new Error("结构评阅未返回有效结论，本轮未选择方案；可在剩余次数内重试");
