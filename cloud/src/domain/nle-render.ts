@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run, scoped, type Row, type Scope } from "../db.ts";
 import { setTimeout } from "node:timers/promises";
-import { probeFile, runCmd } from "../media-tools.ts";
+import { probeFile, readLoudness, runCmd } from "../media-tools.ts";
 import { saveMedia, storage } from "../storage.ts";
 import { bad, conflict, now, sha256 } from "../util.ts";
 import { gradeFilters, isNeutral } from "./grade.ts";
@@ -305,10 +305,8 @@ export async function audioReport(s: Scope, sequenceId: string) {
         const p = await probeFile(f);
         if (!p?.hasAudio) throw conflict("the render has no audio track", "no_audio");
         const r = await runCmd("ffmpeg", ["-hide_banner", "-nostats", "-i", f, "-vn", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"]);
-        const i = r.err.lastIndexOf("{"), k = r.err.lastIndexOf("}");
-        if (i < 0 || k < i) throw bad("loudness analysis failed");
-        const j = JSON.parse(r.err.slice(i, k + 1));
-        return { renderId: render.id, integratedLufs: Number(j.input_i), truePeakDb: Number(j.input_tp), lra: Number(j.input_lra), thresholdDb: Number(j.input_thresh), duration: p.duration };
+        if (r.code !== 0) throw bad("最终文件声音检测失败");
+        return { renderId: render.id, ...readLoudness(r.err), duration: p.duration };
     } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 void now;

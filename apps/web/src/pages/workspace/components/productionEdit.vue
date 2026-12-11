@@ -126,13 +126,22 @@
         <article v-for="item in renders" :key="item.id" class="finalReview">
           <p>{{ item.draft ? '粗剪预览' : '定稿导出' }} · {{ item.status === 'SUCCEEDED' ? '文件已生成' : item.status }} · {{ item.draft ? '待剪辑与看听' : qualityLabels[item.quality?.status] || '未验收' }} <span v-if="item.error">{{ item.error }}</span></p>
           <template v-if="item.media">
-            <video class="seamPreview" :src="url(item.media.url)" controls preload="metadata" />
+            <deliveryFrames :key="item.media.id" :src="url(item.media.url)" />
             <div class="editFields">
               <button type="button" @click="run(() => download(item))">{{ item.draft ? '下载粗剪' : '下载 / 另存成片' }}</button>
               <button type="button" @click="run(() => publish(item))">{{ published.has(item.id) ? '定位画布视频' : '放到画布' }}</button>
             </div>
             <p v-if="publishErrors[item.id]" role="alert">{{ publishErrors[item.id] }}（文件已导出，可直接下载或重试放到画布）</p>
-            <button v-if="!item.draft" type="button" @click="run(() => analyzeQuality(item.id))">检测最终文件与声音接缝</button>
+            <button v-if="!item.draft" type="button" @click="run(() => analyzeQuality(item.id))">检测成片规格、响度与声音接缝</button>
+            <p v-if="item.quality?.delivery">
+              实测 {{ item.quality.delivery.width }}×{{ item.quality.delivery.height }} · {{ item.quality.delivery.frameRate?.toFixed(2) ?? '未知' }} fps · {{ item.quality.duration.toFixed(2) }} 秒
+              <template v-if="item.quality.hasAudio">
+                · 综合响度 {{ item.quality.delivery.integratedLufs == null ? '低于测量门限' : item.quality.delivery.integratedLufs + ' LUFS' }}
+                <template v-if="item.quality.delivery.targetLufs != null">（目标 {{ item.quality.delivery.targetLufs }} LUFS）</template>
+                · 真峰值 {{ item.quality.delivery.truePeakDbtp == null ? '无可测峰值' : item.quality.delivery.truePeakDbtp + ' dBTP' }}
+              </template>
+              <template v-else> · 无音轨</template>
+            </p>
             <details v-if="!item.draft && item.quality?.musicAlignment">
               <summary>原曲对齐检测</summary>
               <p>区间显示成片是否有音轨，采样点显示原曲波形的比对结果。可逐点复听，再记录最终验收。</p>
@@ -213,6 +222,7 @@
 import { computed, inject, onScopeDispose, ref, watch } from "vue";
 import axios from "axios";
 import saveFile from "@/lib/saveFile";
+import deliveryFrames from "./deliveryFrames.vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import type { CanvasContext } from "@toonflow/tool-canvas/runtime";
 import { ElMessageBox } from "element-plus";

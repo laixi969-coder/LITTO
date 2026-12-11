@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm } from "@toonflow/file";
 import { z } from "zod";
 import type { Scope } from "../db.ts";
 import { storage } from "../storage.ts";
-import { probeFile, runCmd } from "../media-tools.ts";
+import { probeFile, readLoudness, runCmd } from "../media-tools.ts";
 import { bad, conflict, notFound, now, sha256, HttpError } from "../util.ts";
 import { end, getEdit, nativeDialogueWindows, resolveClip, validateTimeline } from "./nle.ts";
 import { adContext, adReadiness, isAdSequence } from "./adDirection.ts";
@@ -300,7 +300,7 @@ async function inspectFinalFile(s: Scope, id: string, fingerprint: string) {
     const speechSources = speechPlan ? await prepareInspectionSources(speechPlan, directory, "speech") : null;
     const reuseMusic = reusable && (musicPlan ? musicSources?.key && previous.musicAlignment?.key === musicSources.key : !previous.musicAlignment);
     const reuseSpeech = reusable && (speechPlan ? speechSources?.key && previous.speechAlignment?.key === speechSources.key : !previous.speechAlignment);
-    if (reuseMusic && reuseSpeech) {
+    if (reuseMusic && reuseSpeech && previous.delivery) {
       return reusePrevious();
     }
     await writeFile(file, data);
@@ -310,7 +310,7 @@ async function inspectFinalFile(s: Scope, id: string, fingerprint: string) {
     const ranges = audioRanges === undefined ? [] : audioRanges;
     const musicAlignment = reuseMusic ? previous.musicAlignment : musicPlan && musicSources ? await inspectMusicAlignment(musicPlan, file, musicSources, ranges) : undefined;
     const speechAlignment = reuseSpeech ? previous.speechAlignment : speechPlan && speechSources ? await inspectSpeechAlignment(speechPlan, file, probe.duration, speechSources, ranges) : undefined;
-    if (reusable) {
+    if (reusable && previous.delivery) {
       // 声音对齐诊断为补充信息，旧检测的人工验收、广告审片及其 analysisId 仍然有效。
       return saveQuality({ ...previous, musicAlignment, speechAlignment });
     }
@@ -327,7 +327,8 @@ async function inspectFinalFile(s: Scope, id: string, fingerprint: string) {
     const seams: { seconds: number; beforeDb: number | null; afterDb: number | null }[] = [];
     const silences: { start: number; end: number }[] = [];
     const windows = cuts.flatMap(time => [[Math.max(0, time - 0.5), time], [time, Math.min(duration, time + 0.5)]]);
-    const filters = [`[in]asplit=${windows.length + 1}[silence]${windows.map((_, index) => `[level${index}]`).join("")}`,
+    const filters = [`[in]asplit=${windows.length + 2}[silence][meter]${windows.map((_, index) => `[level${index}]`).join("")}`,
+      "[meter]loudnorm=print_format=json,anullsink",
       "[silence]silencedetect=noise=-50dB:d=0.1[out]",
       // ACT: 保留旧 -ss/-t 的末端预读包及默认 s16 混音；硬裁半秒或改成浮点混音会改变原告警。
       ...windows.map(([from, to], index) => `[level${index}]atrim=start=${from},aselect=isnan(prev_pts)+lt(prev_pts*TB\\,${to}),aformat=sample_fmts=s16:channel_layouts=mono,astats@level${index}=reset=0,anullsink`)];
@@ -335,11 +336,15 @@ async function inspectFinalFile(s: Scope, id: string, fingerprint: string) {
     // 一次完整解码同时取得静音区间及全部切点电平；窗口、混单声道方式和告警阈值不变。
     const decode = await runCmd("ffmpeg", ["-hide_banner", "-nostats", "-xerror", "-i", file, ...(probe.hasAudio ? audioArgs : []), "-f", "null", "-"]);
     if (decode.code !== 0) findings.push({ id: "decode", severity: "block", message: "最终文件完整解码失败" });
+    let integratedLufs: number | null = null, truePeakDbtp: number | null = null;
     if (!probe.hasAudio) findings.push({ id: "noAudio", severity: "review", message: "最终文件没有音轨；有意无声需注明，不能视为听审通过" });
     else {
       // 损坏的视频可能提前终止完整解码；仅此时单独重读音轨，不能把半段统计当全片结果。
       const audio = decode.code === 0 ? decode : await runCmd("ffmpeg", ["-hide_banner", "-nostats", "-xerror", "-i", file, "-vn", ...audioArgs, "-f", "null", "-"]);
       if (audio.code !== 0) throw bad("最终文件声音检测失败");
+      const measured = readLoudness(audio.err);
+      integratedLufs = measured.integratedLufs;
+      truePeakDbtp = measured.truePeakDb;
       let start: number | undefined;
       for (const match of audio.err.matchAll(/silence_(start|end):\s*([\d.]+)/g)) {
         if (match[1] === "start") start = Number(match[2]);
@@ -366,7 +371,32 @@ async function inspectFinalFile(s: Scope, id: string, fingerprint: string) {
         if (silences.some(gap => gap.end - gap.start >= 0.25 && gap.start < t + 0.25 && gap.end > t - 0.25)) findings.push({ id: `gap${index}`, seconds: t, severity: "review", message: "切点附近存在至少 0.25 秒低于 −50 dBFS 的区间，请确认是否有意静默" });
       }
     }
-    const quality = { analysisId: randomUUID(), inspectionVersion: 3, inspectionFingerprint, mediaId: media.id, hash, checkedAt: now(), status: findings.some(item => item.severity === "block") ? "fail" : "unverified", coverage: "decodeAndAudioSignals", duration, hasAudio: probe.hasAudio, video: probe.video, findings, seams, silences, ...(musicAlignment && { musicAlignment }), ...(speechAlignment && { speechAlignment }) };
+    const options = render.manifest?.options;
+    const targetLufs = options?.normalizeAudio && Number.isFinite(options.targetLufs) ? Number(options.targetLufs) : null;
+    const delivery = { width: probe.width, height: probe.height, frameRate: probe.frameRate, integratedLufs, truePeakDbtp, targetLufs };
+    const deliveryFindings: Finding[] = [];
+    if (options?.width && options.height && (options.width !== probe.width || options.height !== probe.height)) {
+      deliveryFindings.push({ id: "deliverySize", severity: "review", message: `要求 ${options.width}×${options.height}，成片实测 ${probe.width}×${probe.height}，请核对交付版本` });
+    }
+    if (render.manifest?.fps && (probe.frameRate === null || Math.abs(probe.frameRate - render.manifest.fps) > 0.01)) {
+      deliveryFindings.push({ id: "deliveryFps", severity: "review", message: `时间线为 ${render.manifest.fps} fps，成片平均帧率为 ${probe.frameRate?.toFixed(2) ?? "未知"}，请核对运动节奏` });
+    }
+    // ACT: 1 LU 作为导出复听容差；极短或静音片段可能达不到响度门限，不能记作 0 LUFS。
+    if (probe.hasAudio && targetLufs !== null && (integratedLufs === null || Math.abs(integratedLufs - targetLufs) > 1)) {
+      deliveryFindings.push({ id: "deliveryLoudness", severity: "review", message: `响度目标 ${targetLufs} LUFS，成片${integratedLufs === null ? "未达到可测门限" : `实测 ${integratedLufs} LUFS`}，请复听混音` });
+    }
+    if (targetLufs !== null && truePeakDbtp !== null && truePeakDbtp > -1.5) {
+      deliveryFindings.push({ id: "deliveryPeak", severity: "review", message: `成片真峰值 ${truePeakDbtp} dBTP，超过导出设置的 −1.5 dBTP，请复核峰值余量` });
+    }
+    findings.push(...deliveryFindings);
+    if (reusable) {
+      // 补测同一文件时保留已记录的审片依据，仅新增问题需要复核。
+      const added = findings.filter(item => !previous.findings.some((prior: Finding) => prior.id === item.id));
+      const status = added.some(item => item.severity === "block") ? "fail" : previous.status === "pass" ? "unverified" : previous.status;
+      return saveQuality({ ...previous, delivery, musicAlignment, speechAlignment, findings: [...previous.findings, ...added],
+        ...(added.length && { analysisId: randomUUID(), status }) });
+    }
+    const quality = { analysisId: randomUUID(), inspectionVersion: 3, inspectionFingerprint, mediaId: media.id, hash, checkedAt: now(), status: findings.some(item => item.severity === "block") ? "fail" : "unverified", coverage: "decodeAndAudioSignals", duration, hasAudio: probe.hasAudio, video: probe.video, delivery, findings, seams, silences, ...(musicAlignment && { musicAlignment }), ...(speechAlignment && { speechAlignment }) };
     return saveQuality(quality);
   } finally { await rm(directory, { recursive: true, force: true }); }
 }

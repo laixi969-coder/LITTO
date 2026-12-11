@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { get, run } from "./db.ts";
 import { storage, reserveWorkspaceStorage } from "./storage.ts";
-import { log } from "./util.ts";
+import { bad, log } from "./util.ts";
 
 let derivativeJobs = 0;
 async function saveDerivative(mediaId: string, workspaceId: string, key: string, data: Buffer, column: "thumbnail_key" | "proxy_key") {
@@ -49,7 +49,7 @@ export async function makeDerivatives(media: { id: string; workspaceId: string; 
 }
 
 export type Probe = {
-  duration: number | null; width: number | null; height: number | null; hasVideo: boolean; hasAudio: boolean;
+  duration: number | null; width: number | null; height: number | null; frameRate: number | null; hasVideo: boolean; hasAudio: boolean;
   videoRange: { start: number; end: number } | null;
   video: {
     codec: string | null; pixelFormat: string | null; bitsPerRawSample: number | null;
@@ -97,8 +97,10 @@ export async function probeFile(path: string, signal?: AbortSignal, checkVideoRa
         }
         const d = Number(j.format?.duration ?? v?.duration);
         const bits = Number(v?.bits_per_raw_sample);
+        const [frames, seconds] = String(v?.avg_frame_rate ?? "").split("/").map(Number);
+        const frameRate = frames / seconds;
         const tag = (value: unknown) => typeof value === "string" && value !== "unknown" && value !== "unspecified" ? value : null;
-        return { duration: Number.isFinite(d) ? d : null, width: (swapDimensions ? v?.height : v?.width) ?? null, height: (swapDimensions ? v?.width : v?.height) ?? null, hasVideo: !!v, hasAudio: (j.streams ?? []).some((s: any) => s.codec_type === "audio"), videoRange,
+        return { duration: Number.isFinite(d) ? d : null, width: (swapDimensions ? v?.height : v?.width) ?? null, height: (swapDimensions ? v?.width : v?.height) ?? null, frameRate: Number.isFinite(frameRate) && frameRate > 0 ? frameRate : null, hasVideo: !!v, hasAudio: (j.streams ?? []).some((s: any) => s.codec_type === "audio"), videoRange,
           // ACT: 只保留源文件声明；缺标记不猜BT.709，raw sample位数不等于有效影像精度。
           video: v ? { codec: tag(v.codec_name), pixelFormat: tag(v.pix_fmt), bitsPerRawSample: Number.isInteger(bits) && bits > 0 ? bits : null,
             colorRange: tag(v.color_range), colorSpace: tag(v.color_space), colorTransfer: tag(v.color_transfer), colorPrimaries: tag(v.color_primaries) } : null };
@@ -109,3 +111,17 @@ export async function probeBuffer(data: Buffer, signal?: AbortSignal): Promise<P
     try { writeFileSync(join(dir, "m"), data); return await probeFile(join(dir, "m"), signal); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 export { run2 as runCmd };
+
+/** 读取 loudnorm 对输入音轨的实测值；低于门限的 -inf 以 null 返回给客户端。 */
+export function readLoudness(stderr: string) {
+    const block = /^\[Parsed_loudnorm_\d+ @ [^\]]+\]\s*(\{[^{}]+\})/m.exec(stderr);
+    if (!block) throw bad("未取得最终音轨的响度测量结果");
+    const values = JSON.parse(block[1]);
+    const read = (key: string) => {
+        const raw = values[key];
+        if (raw === "-inf") return null;
+        if (typeof raw !== "string" || !raw.trim() || !Number.isFinite(Number(raw))) throw bad("最终音轨响度测量数据无效");
+        return Number(raw);
+    };
+    return { integratedLufs: read("input_i"), truePeakDb: read("input_tp"), lra: read("input_lra"), thresholdDb: read("input_thresh") };
+}
