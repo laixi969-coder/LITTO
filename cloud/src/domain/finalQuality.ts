@@ -119,7 +119,9 @@ export function sequenceFingerprint(s: Scope, sequenceId: string) {
   const sources = edit.clips.map(clip => {
     const source = resolveClip(s, clip);
     const shot = clip.shotId ? s.get("shots", clip.shotId) : null;
-    return { source, shot, fingerprint: shot ? shotFingerprint(s, shot.id) : null, reviews: sourceReviews(s, source.mediaId).map(report => report.id) };
+    const depthMapId = clip.stillPan?.depthMapMediaId;
+    return { source, shot, fingerprint: shot ? shotFingerprint(s, shot.id) : null, reviews: sourceReviews(s, source.mediaId).map(report => report.id),
+      ...(depthMapId && { depthHash: s.get("media", depthMapId)?.hash ?? null }) };
   });
   const sequence = s.get("sequences", sequenceId);
   const projectId = sequence?.projectId;

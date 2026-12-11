@@ -12,6 +12,8 @@
 
 **静态空镜的横移。** 当观看重点从场景一侧移向另一侧，动态分镜可在已配图的场次选择「镜头向左慢移」或「镜头向右慢移」。定稿选用本镜已审看、已采用的主帧，适用于无对白、无需口型或视频专属技法的空景。读取当前剪辑，在 `requestProductionDecision` 的 `editTimeline` 操作里用 `add_clip.clip` 指定 `type: "media"`、本镜 `shotId`、主帧的 `mediaId`、视频轨 `trackId`、`start`、`duration` 和 `stillPan: "left"` 或 `"right"`。同一位置已有本镜空占位时，在这批剪辑操作中原位替换。回看缓动起止、细线与画面边缘。人物回头、递物等动作继续使用实际动态镜头。[静图渲染方法参考](https://github.com/ToBeWin/make-motion-comic/blob/6427a356ab4c5329712cd6b37af58873711412d4/references/motion-and-qc.md)
 
+原图里前后景清楚、希望横移时拉开距离的空镜，可选用[静图纵深视差](stillParallax.md)。
+
 ## 视觉奇观与传播记忆锤
 
 CG 动画的不可替代性在于实拍难以低成本实现的空间尺度、物理奇观、材质碰撞与风格化动作表现：

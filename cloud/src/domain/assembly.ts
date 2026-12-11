@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { crc32 } from "node:zlib";
 import { scoped, type Scope } from "../db.ts";
 import { storage } from "../storage.ts";
-import { conflict, notFound, now, sha256 } from "../util.ts";
+import { bad, conflict, notFound, now, sha256 } from "../util.ts";
 import { end as clipEnd, getEdit, hasEdit, resolveClip, type EditRow } from "./nle.ts";
 import { startNleRender, renderOptionsSchema } from "./nle-render.ts";
 import type { RenderOpts } from "./nle-render.ts";
@@ -127,7 +127,16 @@ export async function exportPackage(s: Scope, sequenceId: string) {
     const edit = hasEdit(s, sequenceId) ? getEdit(s, sequenceId, false) : null;
     if (edit) {
         const { history, future, ...pub } = edit;
-        files.push({ name: "timeline-edit.json", data: Buffer.from(JSON.stringify({ ...pub, grade: pub.grade ? { ...pub.grade, lutCube: pub.grade.lutCube ? "grades/sequence.cube" : undefined } : null }, null, 2)) });
+        const depthMaps: Record<string, string> = {};
+        for (const clip of pub.clips) {
+            const id = clip.stillPan?.depthMapMediaId;
+            if (!id || Object.hasOwn(depthMaps, id)) continue;
+            if (s.get("media", id)?.projectId !== seq.projectId) throw bad("无法打包当前项目的横移深度图");
+            const file = await put(id, "depth");
+            if (!file) throw bad("横移深度图缺失");
+            depthMaps[id] = file;
+        }
+        files.push({ name: "timeline-edit.json", data: Buffer.from(JSON.stringify({ ...pub, ...(Object.keys(depthMaps).length && { depthMaps }), grade: pub.grade ? { ...pub.grade, lutCube: pub.grade.lutCube ? "grades/sequence.cube" : undefined } : null }, null, 2)) });
         if (edit.grade) { files.push({ name: "grades/sequence.json", data: Buffer.from(JSON.stringify({ ...edit.grade, lutCube: edit.grade.lutCube ? "grades/sequence.cube" : undefined }, null, 2)) }); if (edit.grade.lutCube) files.push({ name: "grades/sequence.cube", data: Buffer.from(edit.grade.lutCube) }); }
     }
     for (const c of tl.clips) {

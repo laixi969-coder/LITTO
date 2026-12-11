@@ -7,14 +7,20 @@
       <label>临时配音模型<select v-model="speechKey"><option value="">选择已配置模型</option><option v-for="model in speechModels" :key="key(model)" :value="key(model)">{{ model.providerLabel }} · {{ model.label }}</option></select></label>
       <label v-if="speechModel && needsVoice">音色<select v-if="speechModel?.voices?.length" v-model="voice"><option value="">选择音色</option><option v-for="item in speechModel.voices" :key="item.voice" :value="item.voice">{{ item.title }}</option></select><input v-else v-model="voice" /></label>
     </div>
-    <p>生成草图和临时配音会调用所选服务并计费。每次生成一场、一张草图；每场可上传混好的对白音轨，台词不为空时须有音轨才导出。</p>
+    <p>生成草图、深度图和临时配音会调用所选服务并计费。每场可上传混好的对白音轨，有台词的场次须配音才导出。</p>
     <article v-for="(scene, index) in revision.scenes" :key="scene.sceneId">
       <h4>{{ scene.sceneId }} · {{ scene.title }}</h4>
       <p>{{ scene.speech || '此场无对白 / 旁白' }}</p>
       <label>时长（秒）<input v-model.number="boards[index]!.duration" type="number" min="1" max="180" step="0.1" /></label>
       <div class="toolbar">
         <label>分镜图片<input type="file" accept="image/png,image/jpeg,image/webp" @change="upload(index, 'image', $event)" /></label>
-        <label v-if="revision.brief.kind === 'cgAnimation' && boards[index]?.image">静图运镜<select v-model="boards[index]!.stillPan"><option :value="undefined">固定</option><option value="left">镜头向左慢移</option><option value="right">镜头向右慢移</option></select></label>
+        <label v-if="boards[index]?.image">静图运镜<select v-model="boards[index]!.stillPan"><option :value="undefined">固定</option><option value="left">镜头向左慢移</option><option value="right">镜头向右慢移</option></select></label>
+        <template v-if="boards[index]?.image && boards[index]?.stillPan">
+          <label>纵深视差（可选，上传同构图、近白远黑的深度图）<input type="file" accept="image/png,image/jpeg,image/webp" @change="upload(index, 'depthMap', $event)" /></label>
+          <el-button v-if="canGenerateDepth" @click="run(() => generateDepthMap(index))">从分镜图生成深度图</el-button>
+          <attachmentPreview v-if="boards[index]?.depthMap" :directory="directory" :attachment="{ ...boards[index]!.depthMap!, name: '深度图' }" />
+          <el-button v-if="boards[index]?.depthMap" @click="delete boards[index]!.depthMap">移除深度图</el-button>
+        </template>
         <label>配音音轨<input type="file" accept="audio/wav,audio/mpeg,audio/mp4,audio/flac" @change="upload(index, 'audio', $event)" /></label>
         <el-button :disabled="busy || !scene.speech || ((!speechModel || (needsVoice && !voice.trim())) && !(ai.openModelSetup && !speechModels.length))" @click="run(() => generateSpeech(index))">生成此场临时配音</el-button>
         <el-button :disabled="busy || (!imageModel && !(ai.openModelSetup && !imageModels.length))" @click="run(() => generateImage(index))">生成此场草图</el-button>
@@ -35,7 +41,7 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 import axios from "axios";
 import { useNodeAi, type NodeMediaModel } from "@toonflow/nodes-scaffold/nodeAi";
-import { createBrowserFfmpeg, stillPanFilter } from "@toonflow/ffmpeg/browser";
+import { createBrowserFfmpeg, samePictureAspect, stillPanGraph } from "@toonflow/ffmpeg/browser";
 import { storyBoard, storyPreviewKey, type StoryAction, type StoryProject, type StoryRevision } from "@toonflow/tool-scene-list/storyProject";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import attachmentPreview from "@/components/agent/attachmentPreview.vue";
@@ -54,6 +60,7 @@ const speechModel = computed(() => speechModels.value.find(item => key(item) ===
 const needsVoice = computed(() => speechModel.value?.audioInput !== "text");
 const imageModels = computed(() => models.value.filter(item => item.type === "image"));
 const imageModel = computed(() => imageModels.value.find(item => key(item) === imageKey.value));
+const canGenerateDepth = computed(() => imageModel.value?.mode?.flat().some(mode => mode === "singleImage" || mode === "multiReference"));
 const previews = computed(() => props.project.previews.filter(item => item.revisionId === props.revision.id));
 let controller: AbortController | undefined;
 watch(speechKey, () => { voice.value = ""; });
@@ -79,16 +86,40 @@ function removeImage(index: number) {
   const board = boards.value[index]!;
   delete board.image;
   delete board.stillPan;
+  delete board.depthMap;
 }
-async function upload(index: number, kind: "image" | "audio", event: Event) {
+async function readImage(media: { path: string; mimeType: string }) {
+  const url = files.acquireUrl(media.path, media.mimeType);
+  try {
+    const image = new Image();
+    image.src = await url.url;
+    await image.decode();
+    return image;
+  } finally { url.release(); }
+}
+async function setDepthMap(index: number, depthMap: { path: string; mimeType: string }) {
+  const board = boards.value[index]!;
+  if (!board.image || !board.stillPan) throw new Error("请先选择分镜图和横移方向");
+  if (!/^image\/(png|jpeg|webp)$/.test(depthMap.mimeType)) throw new Error("深度图须为 PNG、JPEG 或 WebP");
+  const [source, depth] = await Promise.all([readImage(board.image), readImage(depthMap)]);
+  if (!samePictureAspect(source.naturalWidth, source.naturalHeight, depth.naturalWidth, depth.naturalHeight)) throw new Error("深度图与分镜图的画幅不一致，请提供同一构图的深度图");
+  board.depthMap = depthMap;
+}
+async function upload(index: number, kind: "image" | "audio" | "depthMap", event: Event) {
   const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = "";
   if (!file) return;
   await run(async () => {
     const allowed: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/flac": "flac" };
-    if (!allowed[file.type] || !file.type.startsWith(`${kind}/`) || !file.size || file.size > 100 * 1024 * 1024) throw new Error("请选择不超过 100 MB 的受支持图片或音频");
+    if (!allowed[file.type] || !file.type.startsWith(kind === "audio" ? "audio/" : "image/") || !file.size || file.size > 100 * 1024 * 1024) throw new Error("请选择不超过 100 MB 的受支持图片或音频");
     const path = `${await folder()}/source.${allowed[file.type]}`;
     await files.write(path, file, true);
-    boards.value[index]![kind] = { path, mimeType: file.type }; await save();
+    const media = { path, mimeType: file.type };
+    if (kind === "depthMap") await setDepthMap(index, media);
+    else {
+      if (kind === "image") delete boards.value[index]!.depthMap;
+      boards.value[index]![kind] = media;
+    }
+    await save();
   });
 }
 async function generateSpeech(index: number) {
@@ -110,7 +141,22 @@ async function generateImage(index: number) {
   if (!model) throw new Error("请选择草图模型");
   const [image] = await ai.generateImage({ directory, providerId: model.providerId, modelId: model.modelId, outputDirectory: "assets/story", prompt: `绘制单张电影分镜草图，表现这一场最有代表性的可见行动。用于节奏预演，保持构图清晰，不添加标题、字幕、水印。作品风格：${props.revision.brief.tone}。场景：${scene.title}\n${scene.text}` }, controller?.signal);
   if (!image) throw new Error("没有返回草图");
+  delete boards.value[index]!.depthMap;
   boards.value[index]!.image = { path: image.path, mimeType: image.mimeType }; await save();
+}
+async function generateDepthMap(index: number) {
+  const model = imageModel.value, source = boards.value[index]!.image;
+  if (!source || !model || !canGenerateDepth.value) throw new Error("请选择支持参考图的图像模型");
+  const image = await readImage(source);
+  const ratio = model.imageRatios?.find(value => {
+    const [width, height] = value.split(":").map(Number);
+    return samePictureAspect(image.naturalWidth, image.naturalHeight, width!, height!);
+  }) ?? model.imageRatios?.find(value => value === "auto");
+  if (model.imageRatios?.length && !ratio) throw new Error("当前模型的输出画幅与原图不匹配。请上传同画幅深度图或选择其他图像模型");
+  const [depthMap] = await ai.generateImage({ directory, providerId: model.providerId, modelId: model.modelId, outputDirectory: "assets/story", images: [source], ratio,
+    prompt: "将这张原图转换为单通道灰度深度图。每个像素表达距相机的远近，最近处白、最远处黑。同一平面深度连贯，遮挡轮廓对准原图。保留原图画幅、构图和镜头位置，不增删物体、文字或边框，忽略材质颜色和照明阴影。只输出深度图。" }, controller?.signal);
+  if (!depthMap) throw new Error("模型未返回深度图");
+  await setDepthMap(index, { path: depthMap.path, mimeType: depthMap.mimeType }); await save();
 }
 function silence(seconds: number) {
   const bytes = new ArrayBuffer(44 + Math.ceil(seconds * 24000) * 2), view = new DataView(bytes);
@@ -134,20 +180,15 @@ async function render() {
     const context = canvas.getContext("2d")!; context.fillStyle = "#171b21"; context.fillRect(0, 0, 1280, 720);
     let panFilter = "";
     if (board.image) {
-      const url = files.acquireUrl(board.image.path, board.image.mimeType);
-      try {
-        const image = new Image();
-        image.src = await url.url;
-        await image.decode();
-        if (board.stillPan) {
-          panFilter = stillPanFilter({ direction: board.stillPan, sourceWidth: image.naturalWidth, sourceHeight: image.naturalHeight,
-            width: canvas.width, height: 560, fps: 24, frames: Math.ceil(board.duration * 24), duration: board.duration });
-        } else {
-          const scale = Math.min(1280 / image.width, 560 / image.height);
-          context.drawImage(image, (1280 - image.width * scale) / 2, 0, image.width * scale, image.height * scale);
-        }
+      const [image, depth] = await Promise.all([readImage(board.image), board.stillPan && board.depthMap ? readImage(board.depthMap) : undefined]);
+      if (board.stillPan) {
+        panFilter = stillPanGraph({ direction: board.stillPan, sourceWidth: image.naturalWidth, sourceHeight: image.naturalHeight,
+          width: canvas.width, height: 560, fps: 24, frames: Math.ceil(board.duration * 24), duration: board.duration }, 2,
+          depth && { input: 3, width: depth.naturalWidth, height: depth.naturalHeight });
+      } else {
+        const scale = Math.min(1280 / image.width, 560 / image.height);
+        context.drawImage(image, (1280 - image.width * scale) / 2, 0, image.width * scale, image.height * scale);
       }
-      finally { url.release(); }
     }
     const draw = (content: string, y: number, maxLines: number) => {
       const lines: string[] = []; let line = "";
@@ -165,7 +206,9 @@ async function render() {
     if (!board.audio) await files.write(audioPath, silence(board.duration), true);
     const segment = ffmpeg().input(imagePath).inputOptions(["-loop 1", "-framerate 24"]).input(audioPath);
     if (panFilter && board.image) {
-      segment.input(board.image.path).complexFilter(`[2:v]${panFilter}[picture];[0:v][picture]overlay=(W-w)/2:0:shortest=1[board]`)
+      segment.input(board.image.path);
+      if (board.depthMap) segment.input(board.depthMap.path);
+      segment.complexFilter(`${panFilter}[picture];[0:v][picture]overlay=(W-w)/2:0:shortest=1[board]`)
         .outputOptions(["-map [board]", "-map 1:a:0"]);
     }
     await new Promise<void>((resolve, reject) => segment.videoCodec("libx264").audioCodec("aac").audioFrequency(24000).audioChannels(1).audioFilters(`apad=whole_dur=${board.duration}`).outputOptions([`-t ${board.duration}`, "-pix_fmt yuv420p", "-movflags +faststart"]).on("end", () => resolve()).on("error", reject).save(videoPath));

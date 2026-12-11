@@ -105,6 +105,11 @@ export async function loadProductionSkillContext(cwd: string, tools: SkillTools,
   const topicText = `${task}\n${JSON.stringify(project.revisions.find(item => item.id === project.approvedId)?.brief ?? project.brief)}\n${JSON.stringify(pendingShots.map(shot => ({ action: shot.action, creativeBrief: shot.creativeBrief, camera: shot.camera, lighting: shot.lighting, realism: shot.realism })))}`;
   const selectedTopics = topics.filter(topic => topic.match.test(topicText));
   const specialties = [
+    { name: "cinema", path: "references/sceneDirection.md", match: /关键戏|备选拍法|另一种拍法|比较拍法/ },
+    { name: "workflow", path: "references/sourceAndScript.md", match: /漫画(?:原[作页图]|改编|页|分格)|改编.{0,8}漫画|原作[页格]|漫改|条漫|manga|comic panels?/i },
+    { name: "videoPromptDirector", path: "references/failureRepair.md", match: /局部返修|单镜返修|抢反应|反应.{0,3}(?:提前|早了)|抢拍|张错嘴|串嘴|首帧.{0,8}多[了出人]|(?:灯光|光向|光线).{0,3}跳|曝光抽动/ },
+    { name: "videoPromptDirector", path: "references/segmentPlanning.md", match: /剪点|剪接点|接点重复|跨段(?:接戏|重复)|动作重演/ },
+    { name: "cinema", path: "references/stillParallax.md", match: /视差|静图纵深|深度图|parallax|2\.5d/i },
     { name: "cinema", path: "references/screenCombat.md", match: /打斗|打戏|武戏|武打|对打|斗法|对决|交锋|格斗|动作戏|武侠动作|fight scene|screen combat/i },
     { name: "workflow", path: "references/methods/characterForgeLibtv.md", match: /选角|试镜|定妆|(?:角色|演员|人物)人选|(?:给我|推荐|比较).{0,8}人选|角色母版|角色锻造|人物母版|表情板|角色板|(?:生成|设计|创建|预设|新建|创作|塑造).{0,12}(?:角色|演员|人物)|(?:人物|角色).{0,8}(?:创作|三视图|四视图|设计|资产)|全身母版|换母版|character[- ]forge|casting sheet/i },
   ].filter(method => method.match.test(topicText)).map(({ name, path }) => ({ name, path }));

@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "@toonflow/file";
-import { stillPanFilter } from "@toonflow/ffmpeg/stillPan";
+import { stillPanGraph } from "@toonflow/ffmpeg/stillPan";
 import { z } from "zod";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run, scoped, type Scope } from "../db.ts";
+import { run, scoped, type Row, type Scope } from "../db.ts";
 import { setTimeout } from "node:timers/promises";
 import { probeFile, runCmd } from "../media-tools.ts";
 import { saveMedia, storage } from "../storage.ts";
@@ -87,7 +87,8 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
     // 在首次等待前固定源素材、镜头调色与字幕，所有片段按同一版时间线编码。
     const sources = new Map(e.clips.map(clip => {
         const source = resolveClip(s, clip);
-        return [clip, { source, shot: clip.shotId ? s.get("shots", clip.shotId) : null, media: source.mediaId ? s.get("media", source.mediaId) : null }] as const;
+        return [clip, { source, shot: clip.shotId ? s.get("shots", clip.shotId) : null, media: source.mediaId ? s.get("media", source.mediaId) : null,
+            depthMap: clip.stillPan?.depthMapMediaId ? s.get("media", clip.stillPan.depthMapMediaId) : null }] as const;
     }));
     let width = opts.width ?? 0, height = opts.height ?? 0;
     const ff = await runCmd("ffmpeg", ["-version"], signal);
@@ -108,29 +109,32 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
 
     // ---- inputs
     const inputs: string[][] = [];
-    const info: { hasAudio: boolean; image: boolean; width: number | null; height: number | null }[] = [];
+    const info: { hasAudio: boolean; image: boolean; width: number | null; height: number | null; depth?: { input: number; width: number; height: number } }[] = [];
     const preparedMedia = new Map<string, { file: string; probe: NonNullable<Awaited<ReturnType<typeof probeFile>>> }>();
     let lut = 0;
-    const addInput = async (c: EClip, needVideoOnly = false) => {
-        const { source: r, shot: sh, media: m } = sources.get(c)!;
-        if (!m) throw new Error(`clip for ${sh ? `shot #${sh.ord + 1}` : `"${c.label || c.id}"`} is not an approved video Take (${r.kind}); render needs real video for every shot`);
-        const isVideo = r.mime?.startsWith("video/"), isImage = r.mime?.startsWith("image/") && c.type === "media";
-        if (!isVideo && !isImage && !(needVideoOnly === false && r.mime?.startsWith("audio/")))
-            throw new Error(`clip for ${sh ? `shot #${sh.ord + 1}` : `"${c.label || c.id}"`} is not an approved video Take (${r.kind}, ${r.mime ?? "no media"}); render needs real video for every shot`);
+    const prepareMedia = async (m: Row, needVideoRange = false) => {
         // ACT: 同次导出重复片段复用文件与探测，仍为每段建立独立输入以保留裁切、变速和音画滤镜。
         const key = JSON.stringify([m.id, m.storageKey, m.mime]);
         let prepared = preparedMedia.get(key);
         if (!prepared) {
-            const file = join(dir, `in${inputs.length}.${ext(m.mime)}`);
+            const file = join(dir, `in${preparedMedia.size}.${ext(m.mime)}`);
             const bytes = await storage.get(m.storageKey);
             if (bytes.length !== m.size || (m.hash && sha256(bytes) !== m.hash)) throw conflict("导出源素材的内容与存储记录不一致", "stale_media");
             writeFileSync(file, bytes);
-            const probe = await probeFile(file, signal, needVideoOnly && !!isVideo, !!isImage);
+            const probe = await probeFile(file, signal, needVideoRange, m.mime.startsWith("image/"));
             if (!probe) throw new Error(`media ${m.id} could not be read by ffprobe (${m.mime})`);
             prepared = { file, probe };
             preparedMedia.set(key, prepared);
         }
-        const { file, probe: p } = prepared;
+        return prepared;
+    };
+    const addInput = async (c: EClip, needVideoOnly = false) => {
+        const { source: r, shot: sh, media: m, depthMap } = sources.get(c)!;
+        if (!m) throw new Error(`clip for ${sh ? `shot #${sh.ord + 1}` : `"${c.label || c.id}"`} is not an approved video Take (${r.kind}); render needs real video for every shot`);
+        const isVideo = r.mime?.startsWith("video/"), isImage = r.mime?.startsWith("image/") && c.type === "media";
+        if (!isVideo && !isImage && !(needVideoOnly === false && r.mime?.startsWith("audio/")))
+            throw new Error(`clip for ${sh ? `shot #${sh.ord + 1}` : `"${c.label || c.id}"`} is not an approved video Take (${r.kind}, ${r.mime ?? "no media"}); render needs real video for every shot`);
+        const { file, probe: p } = await prepareMedia(m, needVideoOnly && !!isVideo);
         if (needVideoOnly && isVideo) {
             if (!p.hasVideo) throw new Error(`media ${m.id} has no video stream`);
             const range = p.videoRange, out = c.in + c.duration * c.speed, tolerance = c.speed / e.fps + 0.001;
@@ -148,9 +152,16 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
             height = Math.ceil(p.height / 2) * 2;
             renderOptionsSchema.parse({ width, height });
         }
+        const index = inputs.length;
         inputs.push(isImage && !c.stillPan ? ["-loop", "1", "-framerate", String(e.fps), "-t", String(c.duration), "-i", file] : ["-i", file]);
-        info.push({ hasAudio: p.hasAudio, image: !!isImage, width: p.width, height: p.height });
-        return inputs.length - 1;
+        info[index] = { hasAudio: p.hasAudio, image: !!isImage, width: p.width, height: p.height };
+        if (depthMap) {
+            const { file, probe } = await prepareMedia(depthMap);
+            if (!probe.width || !probe.height) throw bad("无法读取深度图尺寸");
+            info[index].depth = { input: inputs.length, width: probe.width, height: probe.height };
+            inputs.push(["-i", file]);
+        }
+        return index;
     };
     const lutFor = (cube?: string) => { if (!cube) return undefined; const f = join(dir, `lut${lut++}.cube`); writeFileSync(f, cube); return f; };
 
@@ -165,9 +176,9 @@ export async function renderTimeline(s: Scope, sequenceId: string, dir: string, 
             const source = info[k];
             if (!source.width || !source.height) throw bad("无法读取横移图片尺寸");
             const frameStart = Math.round(c.start * fps) / fps;
-            const filter = stillPanFilter({ direction: c.stillPan.direction, sourceWidth: source.width, sourceHeight: source.height,
-                width, height, frames, fps, offset: inn - c.stillPan.sourceIn + (frameStart - c.start) * sp, duration: c.stillPan.sourceDuration, speed: sp });
-            return `[${k}:v]${filter},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black${startShift ? `,setpts=PTS+${r3(c.start)}/TB` : ""}${extra ? "," + extra : ""}`;
+            const filter = stillPanGraph({ direction: c.stillPan.direction, sourceWidth: source.width, sourceHeight: source.height,
+                width, height, frames, fps, offset: inn - c.stillPan.sourceIn + (frameStart - c.start) * sp, duration: c.stillPan.sourceDuration, speed: sp }, k, source.depth);
+            return `${filter},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black${startShift ? `,setpts=PTS+${r3(c.start)}/TB` : ""}${extra ? "," + extra : ""}`;
         }
         // 量化两端各自的绝对帧位，补齐边界不足的一帧，避免连续剪辑逐镜漂移。
         return `${head}settb=AVTB,setpts=(PTS-${info[k].image ? "STARTPTS" : `${r3(inn)}/TB`})/${sp},fps=${fps}:start_time=0,tpad=stop_mode=clone:stop=2,trim=end_frame=${frames}${startShift ? `,setpts=PTS+${r3(c.start)}/TB` : ""},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p${extra ? "," + extra : ""}`;

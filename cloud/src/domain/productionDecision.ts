@@ -278,6 +278,10 @@ export function prepareProductionDecision(s: Scope, projectId: string, input: un
         }
         if (operation.type === "add_clip") {
           if (operation.clip.mediaId) record("media", operation.clip.mediaId);
+          if (operation.clip.depthMapMediaId) {
+            record("media", operation.clip.depthMapMediaId);
+            preview(operation.clip.depthMapMediaId, "静图横移的深度图");
+          }
           if (operation.clip.shotId && record("shots", operation.clip.shotId).sequenceId !== sequence.id) throw bad("镜头不属于当前序列");
         }
       }

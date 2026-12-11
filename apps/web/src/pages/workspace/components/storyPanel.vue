@@ -354,7 +354,8 @@ async function analyzeSource(source: StoryProject["sources"][number]) {
     coverage = `仅查看 ${sampled.duration.toFixed(2)} 秒参考片的 ${sampled.frames.length} 张采样帧，按附图顺序为 ${sampled.frames.map(frame => `${frame.time.toFixed(2)}s`).join("、")}；未听声音、未检查其他时间画面，不推断完整剧情、对白或运镜。`;
   } else if (source.mimeType.startsWith("image/")) references.push({ dataType: "IMAGE", value: { url: source.path, mimeType: source.mimeType } });
   if (!content && !references.length) throw new Error("此资料暂无可读正文或图像，须人工校正覆盖范围");
-  await modelAction("source", `只分析资料 ${source.id}，保留 id/name/path/textPath/mimeType/purpose，写 observations（精确原文引句及页码/段落；图片用图中位置，视频采样用时间）、coverage、unknowns。区分事实和叙事机制，不补造。${coverage}\n${JSON.stringify(sourceValue(source))}\n提取正文（最多前 400000 字节，超过范围未读）：\n${content ?? "使用实际附图，未提供的角度未知"}`, references.length ? references : undefined, action => {
+  const panelNotes = source.mimeType.startsWith("video/") ? "" : "若资料是漫画页或分格稿，逐条在 locator 写可核实的页、格及阅读方向，在 statement 区分画内说话人、画外声音和反应者。只按原作证据记录人物年龄阶段或年代，模糊的顺序、气泡归属和时代放入 unknowns。";
+  await modelAction("source", `只分析资料 ${source.id}，保留 id/name/path/textPath/mimeType/purpose，写 observations（精确原文引句及页码/段落；图片用图中位置，视频采样用时间）、coverage、unknowns。区分事实和叙事机制，不补造。${panelNotes}${coverage}\n${JSON.stringify(sourceValue(source))}\n提取正文（最多前 400000 字节，超过范围未读）：\n${content ?? "使用实际附图，未提供的角度未知"}`, references.length ? references : undefined, action => {
     if (action.type !== "source" || action.value.id !== source.id || action.value.path !== source.path || action.value.textPath !== source.textPath || action.value.purpose !== source.purpose) throw new Error("资料身份或用途不能在分析时更改");
     if (coverage) { action.value.coverage = coverage; action.value.unknowns.push("未分析声音与非采样画面，不能作为全片理解"); }
   });

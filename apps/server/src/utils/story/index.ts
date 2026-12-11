@@ -294,7 +294,7 @@ export async function applyStoryAction(directory: string, expectedVersion: numbe
         const revision = getRevision(action.revisionId);
         if (action.values.length !== revision.scenes.length || action.values.some((board, index) => board.sceneId !== revision.scenes[index]!.sceneId)) fail("预演须按当前版本覆盖全部场次");
         if (action.values.reduce((sum, item) => sum + item.duration, 0) > 600) fail("当前预演最多 10 分钟，请拆分为单集或段落");
-        for (const board of action.values) for (const media of [board.image, board.audio]) if (media) await readSource(directory, media.path, 100 * 1024 * 1024);
+        for (const board of action.values) for (const media of [board.image, board.audio, board.depthMap]) if (media) await readSource(directory, media.path, 100 * 1024 * 1024);
         if (action.values.some(board => board.image && !/^image\//.test(board.image.mimeType) || board.audio && !/^audio\//.test(board.audio.mimeType))) fail("预演素材类型不正确");
         project.boards[action.revisionId] = action.values; break;
       }
