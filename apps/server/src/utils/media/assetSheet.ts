@@ -20,7 +20,8 @@ export function assetPrompt({ kind, name, description, wardrobe, reference }: As
   const basis = reference ? "已提供的参考只约束本次采用的身份、造型或结构；展示背景和视图数量不作为剧情内容。" : "按本次描述设计，不虚构已存在的参考图或采用版本。";
   if (kind === "character") {
     return [
-      `【角色身份与外观】${name}：${look}。${basis}`,
+      `【角色身份】${name}：${description.trim()}。`,
+      wardrobe?.trim() ? `【本次定装】${wardrobe.trim()}。参考人物只用于识别同一人，妆发与服饰采用本套设计。` : `【当前外观】${basis}。本次穿搭只用于此张定装图。`,
       "【固定人物资产构图】一张设定板，画幅以实际请求为准。未另指定版式时，左侧为正脸妆造特写，右侧依次为正面0°、右侧90°、背面180°完整全身；三张全身等高、头脚完整，特写为同一角色而非额外人物。用户描述已指定其他版式时沿用指定版式。",
       "【肤质、布光与成像】沿用指定画风与物种，简洁背景、中性展示光、自然比例，必要身份与服饰结构清晰。真人保持既定年龄与肤色，细微纹理匹配景别，肤面与衣料有不同反光，不通过粗毛孔、疲态或磨皮证明真实；妆发按本次设定。动画、动物与机械角色保持自身媒介、解剖和材质，不强加真人妆面。",
       "【一致性要求】各视角保持同一身份和当前造型。并排的全身视图对齐足底、肩线和膝位，单侧衣袋或饰件按人物自身左右定位。只表现已指定的状态。",
@@ -58,13 +59,14 @@ export async function registerAsset(cwd: string, { kind, name, description, ward
       if (error.code === "ENOENT") return "{}";
       throw error;
     }).then(text => JSON.parse(text) as Record<string, unknown>);
-    const prior = previous.referenceMediaId === actor?.referenceMediaId && Array.isArray(previous.references) ? previous.references as string[] : [];
+    const costume = wardrobe?.trim() ?? (typeof previous.wardrobe === "string" && previous.referenceMediaId === actor?.referenceMediaId ? previous.wardrobe : "");
+    const prior = previous.referenceMediaId === actor?.referenceMediaId && (previous.wardrobe ?? "") === costume && Array.isArray(previous.references) ? previous.references as string[] : [];
     const references = [...new Set([...prior, ...paths])];
     await writeAtomic(target.path, JSON.stringify({
       name,
       referenceMediaId: actor?.referenceMediaId,
       identity: description.trim(),
-      wardrobe: wardrobe?.trim() ?? "",
+      wardrobe: costume,
       references,
       quality: "ready",
       // 四视图是角色卡的完成标志：单张定妆只能锁脸，管不住下半身与背面。
@@ -119,16 +121,18 @@ export async function registerImported(cwd: string, input: { kind: AssetKind; na
       if (error.code === "ENOENT") return "{}";
       throw error;
     }).then(text => JSON.parse(text) as Record<string, unknown>);
-    const references = [...new Set([...(Array.isArray(previous?.references) ? previous!.references as string[] : []), ...paths])];
+    const costume = input.wardrobe?.trim() ?? previous.wardrobe ?? "";
+    const sameCostume = costume === (previous.wardrobe ?? "");
+    const references = [...new Set([...(sameCostume && Array.isArray(previous.references) ? previous.references as string[] : []), ...paths])];
     await writeAtomic(target.path, JSON.stringify({
       ...previous,
       name,
       identity: input.description?.trim() ?? previous.identity ?? "",
-      wardrobe: input.wardrobe?.trim() ?? previous.wardrobe ?? "",
+      wardrobe: costume,
       references,
       quality: "imported",
       // 图片数量不能证明视角覆盖，保留已有四视图记录。
-      fourView: previous.fourView === true,
+      fourView: sameCostume && previous.fourView === true,
       updatedAt: new Date().toISOString(),
     }, null, 2));
     // 只有一个角度时，下半身没有依据，蹲下起身这类动作必然自己补，这里直接说清该补什么。

@@ -23,7 +23,7 @@ import { createSequence, sequenceInput } from "./sequences.ts";
 import { searchLibrary, setLibraryFavorite, importFromLibrary, publishToLibrary } from "./library.ts";
 import { planShotSpeech } from "./speechPlanning.ts";
 import { probeBuffer, probeFile, runCmd } from "../media-tools.ts";
-import { continuityPredecessor } from "./state.ts";
+import { continuityPredecessor, setSceneWardrobe } from "./state.ts";
 
 /** 接戏只从已返回的真实视频取帧；候选和检查状态保留，不代填完整看听。 */
 export async function extractContinuationFrame(s: Scope, projectId: string, data: unknown) {
@@ -159,6 +159,12 @@ export async function readWorkspaceAsset(s: Scope, projectId: string, data: Reco
 /** 草稿可直接保存；采用与变更确认通过聊天决定卡片写入，和制作面板复用领域规则。 */
 export function workspaceProduction(s: Scope, projectId: string, operation: string, data: Record<string, unknown>, actor?: string) {
   if (!s.get("projects", projectId)) throw notFound("project");
+  if (operation === "sceneWardrobe") {
+    const input = z.object({ shotId: z.string().min(1), characterId: z.string().min(1), lookId: z.string().min(1).nullable() }).strict().parse(data);
+    const shot = s.get("shots", input.shotId);
+    if (shot?.projectId !== projectId) throw notFound("project shot");
+    return setSceneWardrobe(s, shot, input.characterId, input.lookId);
+  }
   if (operation === "planSpeech") {
     const input = z.object({ shotId: z.string().min(1), bindings: z.array(z.object({ lineIndex: z.number().int().nonnegative(), mediaId: z.string().min(1) }).strict()).max(40).default([]) }).strict().parse(data);
     return planShotSpeech(s, projectId, input.shotId, input.bindings);
@@ -172,7 +178,10 @@ export function workspaceProduction(s: Scope, projectId: string, operation: stri
     const input = z.object({ assetId: z.string().min(1) }).strict().parse(data);
     const asset = s.get("assets", input.assetId);
     if (asset?.projectId !== projectId) throw notFound("project asset");
-    return { ...asset, versions: assetVersions(s, asset.id) };
+    const looks = asset.type === "Character" ? s.list("assets", { projectId, type: "Wardrobe" })
+      .filter(look => look.attributes?.characterLook && look.attributes.wornBy === asset.id)
+      .map(look => ({ id: look.id, name: look.name, referenceMediaId: look.attributes.authoritativeReference, approvalStatus: look.approvalStatus })) : undefined;
+    return { ...asset, ...(looks ? { looks } : {}), versions: assetVersions(s, asset.id) };
   }
   if (["favoriteAsset", "importAsset", "publishAsset"].includes(operation)) {
     if (!actor) throw bad("角色库操作须有已认证的操作人");

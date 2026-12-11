@@ -1,3 +1,4 @@
+import { defaultLookReference, validateLookSelection } from "../domain/characterLooks.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { all, get, run, type Scope } from "../db.ts";
@@ -7,7 +8,7 @@ import { readUpload, uploadSlot } from "../upload.ts";
 import { ASSET_TYPES, PERSONA_AXES, assetInput, bindingInput, castingSchema, lookSchema, personaTagSchema, worldSchema, shotInput } from "../domain/schema.ts";
 import { approveAsset, assetVersions, createAsset, createVariant, newAssetVersion, rollbackAsset, updateAsset } from "../domain/assets.ts";
 import { bindReference, createShot, deleteShot, moveShot, shotPartial, updateShot } from "../domain/shots.ts";
-import { statesOf, recomputeStates } from "../domain/state.ts";
+import { statesOf, recomputeStates, setSceneWardrobe, shotLooks } from "../domain/state.ts";
 import { createSequence, sequenceInput } from "../domain/sequences.ts";
 import { checkSequence } from "../domain/continuity.ts";
 import { applyRepair, OBSERVATION_KINDS, runQc } from "../domain/qc.ts";
@@ -93,7 +94,7 @@ production.post("/shots/:id/importMedia", async (c) => {
   if (shot.status === "planned") s.update("shots", shot.id, { status: image ? "keyframing" : "taking" });
   return c.json(image ? keyframeView(item) : takeView(item), 201);
 });
-production.get(`${P}/assets`, (c) => { const { s } = project(c, c.req.param("pid")); return c.json(s.list("assets", { projectId: c.req.param("pid") })); });
+production.get(`${P}/assets`, (c) => { const { s } = project(c, c.req.param("pid")); return c.json(s.list("assets", { projectId: c.req.param("pid") }).map(asset => asset.type === "Character" ? { ...asset, defaultLookReference: defaultLookReference(s, asset) } : asset)); });
 production.post(`${P}/assets`, async (c) => {
     const { s, audit } = project(c, c.req.param("pid"), "EDITOR");
     const b = await body(c, assetInput);
@@ -107,7 +108,7 @@ production.post(`${P}/assets/suggest`, async (c) => {
     const b = await body(c, z.object({ type: z.enum(ASSET_TYPES), name: z.string(), description: z.string().default("") }));
     return c.json(assetDirector(b.type, b.name, b.description));
 });
-production.get("/assets/:id", (c) => { const { s } = ctx(c); const a = s.get("assets", c.req.param("id")); if (!a) throw notFound("asset"); return c.json({ ...a, versions: assetVersions(s, a.id), bindings: s.list("reference_bindings", { targetType: "asset", targetId: a.id }) }); });
+production.get("/assets/:id", (c) => { const { s } = ctx(c); const a = s.get("assets", c.req.param("id")); if (!a) throw notFound("asset"); return c.json({ ...a, ...(a.type === "Character" ? { defaultLookReference: defaultLookReference(s, a) } : {}), versions: assetVersions(s, a.id), bindings: s.list("reference_bindings", { targetType: "asset", targetId: a.id }) }); });
 /** Optimistic concurrency: a client that sends expectedUpdatedAt loses (412 "stale") if the row changed after that timestamp. */
 const fresh = (s: any, table: string, id: string, expected?: string) => {
     if (!expected) return;
@@ -126,6 +127,9 @@ production.delete("/assets/:id", (c) => {
     if (!a) throw notFound("asset");
     const used = s.list("shots").filter((x: any) => x.assetIds?.includes(a.id));
     if (a.approvalStatus === "approved" && c.req.query("confirm") !== "1") throw bad("deleting an approved asset needs ?confirm=1", { approved: true, usedBy: used.length });
+    if (a.attributes?.characterLook && (used.length || s.list("shots", { projectId: a.projectId }).some(shot => Object.values(shot.wardrobeByCharacter ?? {}).includes(a.id))
+        || s.list("sequences", { projectId: a.projectId }).some(seq => Object.values(seq.wardrobeByScene ?? {}).some(selection => Object.values(selection as Record<string, unknown>).includes(a.id))))) throw bad("本片造型仍在场次或镜头中使用，请先调整造型选择");
+    if (a.type === "Character" && s.list("assets", { projectId: a.projectId, type: "Wardrobe" }).some(look => look.attributes?.characterLook && look.attributes.wornBy === a.id)) throw bad("角色仍有关联的本片造型，请先处理其造型资产");
     s.softDelete("assets", a.id);
     return c.json({ ok: true, usedByShots: used.length });
 });
@@ -169,6 +173,13 @@ production.post(`${P}/scenes`, async (c) => {
 });
 
 // ---- Shots ----
+production.put("/shots/:id/sceneWardrobe", async c => {
+    const { s } = ctx(c, "EDITOR");
+    const shot = s.get("shots", c.req.param("id"));
+    if (!shot) throw notFound("shot");
+    const input = await body(c, z.object({ characterId: z.string().min(1), lookId: z.string().min(1).nullable() }).strict());
+    return c.json(setSceneWardrobe(s, shot, input.characterId, input.lookId));
+});
 const directorNoteInput = z.object({
     id: z.string().uuid(), targetType: z.enum(["keyframe", "take"]), targetId: z.string().min(1).max(128),
     mediaId: z.string().min(1).max(128), note: z.string().trim().min(1).max(2000),
@@ -203,13 +214,27 @@ function adoptedReviewStale(s: Scope, shot: any) {
         catch { return true; }
     });
 }
-const withState = (s: any, sh: any) => ({ ...sh, state: statesOf(s, sh.id) });
+function withState(s: Scope, sh: Record<string, any>, assets?: Map<string, Record<string, any>>) {
+    const state = statesOf(s, sh.id);
+    return { ...sh, state, resolvedLooks: shotLooks(s, sh, state.start, assets) };
+}
+production.post("/shots/:id/previewLooks", async c => {
+    const { s } = ctx(c);
+    const shot = s.get("shots", c.req.param("id"));
+    if (!shot) throw notFound("shot");
+    const patch = await body(c, shotInput.pick({ assetIds: true, visibleAssetIds: true, wardrobeByCharacter: true, continuityFromShotId: true }).partial().strict());
+    const draft = { ...shot, ...patch, assetIds: patch.assetIds ?? shot.assetIds };
+    if (draft.visibleAssetIds?.some((id: string) => !draft.assetIds.includes(id))) throw bad("出镜角色须属于本镜资产");
+    for (const [id, lookId] of Object.entries(patch.wardrobeByCharacter ?? {})) validateLookSelection(s, draft, id, lookId);
+    return c.json(shotLooks(s, draft));
+});
 production.get(`${P}/shots`, (c) => {
     const { s } = project(c, c.req.param("pid"));
     const seq = c.req.query("sequenceId");
     const shots = s.list("shots", { projectId: c.req.param("pid"), ...(seq ? { sequenceId: seq } : {}) }, "sequence_id, ord");
     const bindings = s.list("reference_bindings", { projectId: c.req.param("pid"), targetType: "shot" });
-    return c.json(shots.map((sh: any) => ({ ...withState(s, sh), reviewStale: adoptedReviewStale(s, sh), bindings: bindings.filter((b: any) => b.targetId === sh.id), heroKeyframe: sh.heroKeyframeId ? keyframeView(s.get("keyframes", sh.heroKeyframeId)) : null, approvedTake: sh.approvedTakeId ? takeView(s.get("takes", sh.approvedTakeId)) : null, issues: s.list("continuity_issues", { shotId: sh.id, status: "open" }) })));
+    const assets = new Map(s.list("assets", { projectId: c.req.param("pid") }).map(asset => [asset.id, asset]));
+    return c.json(shots.map((sh: any) => ({ ...withState(s, sh, assets), reviewStale: adoptedReviewStale(s, sh), bindings: bindings.filter((b: any) => b.targetId === sh.id), heroKeyframe: sh.heroKeyframeId ? keyframeView(s.get("keyframes", sh.heroKeyframeId)) : null, approvedTake: sh.approvedTakeId ? takeView(s.get("takes", sh.approvedTakeId)) : null, issues: s.list("continuity_issues", { shotId: sh.id, status: "open" }) })));
 });
 production.post(`${P}/shots`, async (c) => { const { s } = project(c, c.req.param("pid"), "EDITOR"); return c.json(createShot(s, c.req.param("pid"), await body(c, shotInput)), 201); });
 production.get("/shots/:id", (c) => {
@@ -223,7 +248,7 @@ production.get("/shots/:id", (c) => {
     const directorNotes = s.list("approval_events", { projectId: sh.projectId, scopeId: sh.id, action: "directorNote" }).map(entry => ({ ...directorNoteInput.parse(JSON.parse(entry.reason)), createdAt: entry.createdAt }));
     return c.json({ ...withState(s, sh), bindings: s.list("reference_bindings", { targetType: "shot", targetId: sh.id }), keyframes: s.list("keyframes", { shotId: sh.id }).map(keyframeView), takes: s.list("takes", { shotId: sh.id }).map(takeView), issues: s.list("continuity_issues", { shotId: sh.id }), qc, directorNotes, repairs: s.list("repair_actions", { shotId: sh.id }) });
 });
-production.patch("/shots/:id", async (c) => { const { s } = ctx(c, "EDITOR"); const b = await body(c, shotPartial.extend({ confirm: z.boolean().optional(), expectedUpdatedAt: z.string().optional() })); const { confirm, expectedUpdatedAt, ...patch } = b; fresh(s, "shots", c.req.param("id"), expectedUpdatedAt ?? c.req.header("if-unmodified-since")); return c.json(updateShot(s, c.req.param("id"), patch, !!confirm)); });
+production.patch("/shots/:id", async (c) => { const { s } = ctx(c, "EDITOR"); const b = await body(c, shotPartial.extend({ confirm: z.boolean().optional(), expectedUpdatedAt: z.string().optional() })); const { confirm, expectedUpdatedAt, ...patch } = b; fresh(s, "shots", c.req.param("id"), expectedUpdatedAt ?? c.req.header("if-unmodified-since")); return c.json(withState(s, updateShot(s, c.req.param("id"), patch, !!confirm))); });
 production.post("/shots/:id/move", async (c) => { const { s } = ctx(c, "EDITOR"); const b = await body(c, z.object({ order: z.number().int() })); return c.json(moveShot(s, c.req.param("id"), b.order)); });
 production.delete("/shots/:id", (c) => {
     const { s } = ctx(c, "EDITOR");

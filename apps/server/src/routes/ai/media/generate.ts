@@ -13,7 +13,7 @@ import { resolveDirectorPalette } from "@/utils/media/directorMatch";
 import { createWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { looksLikePersonShot } from "@/utils/media/generation";
 import { assertAssetsReady } from "@/utils/media/flow";
-import { readCastingReference } from "@/utils/media/projectCast";
+import { listProjectCharacters, readCastingReference, readProjectAsset } from "@/utils/media/projectCast";
 import { readCharacterContracts } from "@/utils/media/assetContract";
 import { authEnabled } from "@/utils/tenant";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
@@ -144,17 +144,35 @@ interface CastEntry {
 /**
  * 项目角色先按资产 ID 或戏中名取已采用的定妆参考；独立的文件角色卡沿用原入口。
  */
-async function loadCast(cwd: string, names: string[]) {
+async function loadCast(cwd: string, names: string[], looks: Record<string, string>, declared: string, replacementImage: boolean) {
   const images: { path: string; mimeType: string }[] = [];
   const notes: string[] = [];
   const wardrobes: string[] = [];
   const actors = (await readCharacterContracts(cwd)).filter(actor => actor.libraryId);
+  const projectCharacters = Object.keys(looks).length ? listProjectCharacters(cwd) : [];
+  if (Object.keys(looks).some(id => !names.includes(id))) throw Object.assign(new Error("造型选择的键须为 cast 中的角色"), { status: 400 });
   for (const name of new Set(names)) {
+    if (Object.hasOwn(looks, name)) {
+      const look = await readProjectAsset(cwd, { assetId: looks[name] });
+      const owner = projectCharacters.find(item => item.id === look.attributes?.wornBy);
+      if (look.type !== "Wardrobe" || look.attributes?.characterLook !== true || !owner || ![owner.id, owner.name, owner.libraryId].includes(name)) throw Object.assign(new Error("所选造型不属于该角色"), { status: 400 });
+      const frame = look.referenceImages.find((image: { mediaId: string }) => image.mediaId === look.attributes.authoritativeReference);
+      if (!frame || look.approvalStatus !== "approved") throw Object.assign(new Error(`请先采用「${look.name}」及其穿着定装图`), { status: 409 });
+      images.push({ path: frame.path, mimeType: frame.mimeType });
+      notes.push(`${owner.name}：采用「${look.name}」定装图中的人物身份与妆造`);
+      wardrobes.push(`${owner.name} 穿${look.name} ${look.description ?? ""}`);
+      continue;
+    }
     const byId = actors.find(actor => actor.assetId === name || actor.libraryId === name);
     const matches = byId ? [byId] : actors.filter(actor => actor.name === name || actor.actorName === name);
     if (matches.length > 1) throw Object.assign(new Error(`「${name}」对应多位演员，请用项目角色的资产 ID 指定`), { status: 409 });
     const actor = matches[0];
     if (actor?.assetId) {
+      if (declared && declared.trim() !== actor.wardrobe?.trim()) {
+        if (!replacementImage) throw Object.assign(new Error("本镜服装与旧角色卡不同，请传入本套定装图或在 wardrobeByCharacter 选择造型"), { status: 400 });
+        notes.push(`${actor.name}：身份与本镜穿搭沿用本次提供的定装图`);
+        continue;
+      }
       const reference = await readCastingReference(cwd, actor.assetId, actor.referenceMediaId);
       if (!images.some(image => image.path === reference.path)) {
         images.push({ path: reference.path, mimeType: reference.mimeType });
@@ -173,6 +191,11 @@ async function loadCast(cwd: string, names: string[]) {
       entry = JSON.parse(await readFile(file.path, "utf8")) as CastEntry;
     } catch {
       throw Object.assign(new Error(`角色档案 ${name}.json 无法解析`), { status: 400 });
+    }
+    if (declared && declared.trim() !== entry.wardrobe?.trim()) {
+      if (!replacementImage) throw Object.assign(new Error("本镜服装与旧角色卡不同，请提供本套定装图"), { status: 400 });
+      notes.push(`${entry.name ?? name}：沿用本次提供的定装图`);
+      continue;
     }
     const references = Array.isArray(entry.references) ? entry.references : [];
     if (!references.length) throw Object.assign(new Error(`角色档案 ${name} 没有 references，无法锁定身份`), { status: 400 });
@@ -200,7 +223,7 @@ const lowerBodyAction = /蹲|坐|跪|起立|起身|站起|躺|爬|走|跑|跳|�
 function withWardrobeLock(prompt: string, items: string) {
   if (/WARDROBELOCK\s*[:：]/.test(prompt)) return prompt;
   const body = items.trim()
-    ? `WARDROBELOCK 本镜人物的完整着装固定为：${items.trim()}。上衣、下装、鞋履与配饰须逐帧保持，不得省略任何一件、不得替换、改色或改变版型；下装与鞋履进入画面时必须完整可见。`
+    ? `WARDROBELOCK 本镜人物的完整着装固定为：${items.trim()}。按动作延续衣物与配饰的款式、材质及穿着状态。只在指定的穿脱动作或换装节拍改变。`
     : "WARDROBELOCK 本镜人物按首帧里已出现的完整着装逐帧保持：上衣、下装、鞋履与配饰一件不少；不得把长裤改短、不得赤脚、不得让鞋履消失；蹲下、坐下、起身、走远之后仍须完整穿着。";
   return `${prompt}\n\n${body}`;
 }
@@ -223,9 +246,10 @@ async function resolveSkinFinish(cwd: string, isAsset: boolean, override?: strin
 export default Router().post("/", validateFields({
   requestId: z.string().uuid().optional(), directory: z.string().min(1).max(4096), mediaType: z.enum(["image", "video", "audio"]),
   canvasTest: z.boolean().optional(),
+  wardrobeByCharacter: z.record(z.string().trim().min(1).max(120), z.string().trim().min(1).max(128)).optional(),
   cast: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
 }), async (req, res) => {
-  const { directory, mediaType, requestId, canvasTest, continueFrom, styleReference, cast, skinFinish, ...raw } = req.body;
+  const { directory, mediaType, requestId, canvasTest, continueFrom, styleReference, cast, wardrobeByCharacter = {}, skinFinish, ...raw } = req.body;
   if (canvasTest && (!authEnabled() || mediaType !== "video" || raw.purpose !== "standalone" || raw.shotId)) return res.status(400).json(error("画布试生成仅用于独立视频节点", null, 400));
   const cwd = await u.workspace.resolveWorkspace(req, directory);
   let request: Record<string, unknown> = { ...raw };
@@ -259,9 +283,11 @@ export default Router().post("/", validateFields({
   }
 
   // 角色档案：先按名解析，把定妆参考和身份说明并进请求。
+  const declared = /(?:^|\n)\s*WARDROBE\s*[:：]\s*([^\n]+)/i.exec(authoredPrompt)?.[1]?.trim() ?? "";
+  if (Object.keys(wardrobeByCharacter).length && (!cast?.length || declared || raw.shotId)) throw Object.assign(new Error("独立生成的造型须对应 cast，正式镜头请在镜头规格中选择造型；同一请求只指定一份造型依据"), { status: 400 });
   let castWardrobe = "";
   if (Array.isArray(cast) && cast.length && mediaType !== "audio") {
-    const resolved = await loadCast(cwd, cast.map((name: string) => name.trim()));
+    const resolved = await loadCast(cwd, cast.map((name: string) => name.trim()), wardrobeByCharacter, declared, !!raw.firstFrame || !!raw.images?.length);
     castWardrobe = resolved.wardrobe;
     // 用 request.prompt 而不是 raw.prompt：年代锚点与项目影调已经写进去了，这里重建会把它们丢掉。
     request = {
@@ -298,8 +324,7 @@ export default Router().post("/", validateFields({
 
   // 服装锁：人物视频只要有下半身动作，就必须有服装依据，否则图生视频会把裤子和鞋省掉（实测：走远时整条裤子消失）。
   if (mediaType === "video" && raw.purpose !== "asset" && looksLikePersonShot(authoredPrompt)) {
-    const declared = /WARDROBE\s*[:：]\s*([^\n]+)/.exec(authoredPrompt)?.[1] ?? "";
-    const wardrobe = castWardrobe || declared;
+    const wardrobe = declared || castWardrobe;
     if (!wardrobe && lowerBodyAction.test(authoredPrompt)) {
       throw Object.assign(new Error("这一镜含人物的下半身动作（蹲下、坐下、起身、走动、奔跑等），但没有服装依据：图生视频会把下装与鞋履省掉，生成后才发现只能整段重做。请二选一——①建 assets/cast/<角色>.json，写清 wardrobe（上衣、下装、鞋履、配饰）并配定妆参考图，用 cast 传入；②在提示词里写一行「WARDROBE: 米白棉麻衬衫、浅蓝直筒牛仔裤、深棕皮质凉鞋」"), { status: 400 });
     }

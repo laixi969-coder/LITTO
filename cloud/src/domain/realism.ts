@@ -62,6 +62,12 @@ export function shotFingerprint(s: Scope, shotId: string, type: "keyframe" | "ta
   const { creativeBrief, durationReason, ...shotData } = shotInput.parse({ ...shot, sceneId: shot.sceneId ?? undefined });
   const advertising = adContext(s, shot);
   const lookReferences = lookReferenceBindings(s, shot.projectId, effectiveLook(s, shot.projectId, shot.sequenceId, shotId));
+  const inheritedState = statesOf(s, shotId).start;
+  const dependencyIds = new Set<string>(shot.assetIds);
+  for (const id of shot.visibleAssetIds ?? shot.assetIds) {
+    const lookId = inheritedState.characters[id]?.wardrobeId;
+    if (lookId && s.get("assets", lookId)?.attributes?.characterLook) dependencyIds.add(lookId);
+  }
   const data = {
     ...(shot.camera?.design?.purpose?.trim() ? { directionReviewVersion: 1 } : {}),
     ...(lookReferences.length ? { lookReferences: lookReferences.map(binding => {
@@ -81,9 +87,9 @@ export function shotFingerprint(s: Scope, shotId: string, type: "keyframe" | "ta
       : creativeBrief } : {}) },
     world: s.list("worlds", { projectId: shot.projectId }),
     looks: s.list("looks", { projectId: shot.projectId }).filter(look => look.scope === "project" || look.scope === "sequence" && look.scopeId === shot.sequenceId || look.scope === "shot" && look.scopeId === shotId),
-    assets: (shot.assetIds ?? []).map((id: string) => s.get("assets", id)),
-    bindings: s.list("reference_bindings", { projectId: shot.projectId }).filter(binding => binding.targetType === "shot" ? binding.targetId === shotId : shot.assetIds.includes(binding.targetId)),
-    inheritedState: statesOf(s, shotId).start,
+    assets: [...dependencyIds].map((id: string) => s.get("assets", id)),
+    bindings: s.list("reference_bindings", { projectId: shot.projectId }).filter(binding => binding.targetType === "shot" ? binding.targetId === shotId : dependencyIds.has(binding.targetId)),
+    inheritedState,
     previousTake: previousTake ? { id: previousTake.id, mediaId: previousTake.mediaId, observedStateDelta: previousTake.meta?.observedStateDelta } : null,
   };
   if (type === "keyframe") {

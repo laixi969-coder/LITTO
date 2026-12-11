@@ -47,6 +47,10 @@ export function duplicateProject(s: Scope, id: string, name: string, actor: stri
             const ns = s.insert("sequences", { project_id: dst.id, name: sq.name, ord: sq.ord, script: sq.script, data: { kind: sq.kind, episodeNumber: sq.episodeNumber, storyRevisionId: sq.storyRevisionId } });
             const sceneMap = new Map<string, string>();
             for (const sc of s.list("scenes", { sequenceId: sq.id }, "ord") as any[]) sceneMap.set(sc.id, s.insert("scenes", { project_id: dst.id, sequence_id: ns.id, name: sc.name, ord: sc.ord, data: {} }).id);
+            if (sq.wardrobeByScene) {
+                const wardrobes = Object.fromEntries(Object.entries(sq.wardrobeByScene).map(([key, value]) => [sceneMap.get(key) ?? key, remapAssetIds(value)]));
+                run("UPDATE sequences SET data=json_set(data,'$.wardrobeByScene',json(?)) WHERE id=?", JSON.stringify(wardrobes), ns.id);
+            }
             for (const sh of s.list("shots", { sequenceId: sq.id }, "ord") as any[]) {
                 const { sequenceId, sceneId, ord, schemaVersion, status, heroKeyframeId, approvedTakeId, ...data } = strip(sh);
                 const n = s.insert("shots", { project_id: dst.id, sequence_id: ns.id, scene_id: sceneMap.get(sh.sceneId) ?? null, ord, schema_version: schemaVersion, status: "planned", data: remapAssetIds(data) });

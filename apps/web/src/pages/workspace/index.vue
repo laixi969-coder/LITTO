@@ -93,10 +93,10 @@ function prepareStoryProduction(revisionId: string, model: string) {
   workspaceStore.pendingAgentMessage = { directory: project.directory, model, reasoningEffort: "", prompt: `请先 readStoryProject，核对已采用版本 ${revisionId}。仅整理这版剧本的制作场次表：saveSceneList 的 storyRevisionId 必须引用该版本，逐场保留 sceneId、顺序和正文语义；然后 saveBreakdown 提取资产与待定项。不要改写剧本，不生成图片、视频或音频。完成后列出下一步需要核对的制作事项。` };
   agentVisible.value = true;
 }
-function prepareCharacterGeneration(assetId: string) {
+function prepareCharacterGeneration(assetId: string, characterId?: string) {
   const project = workspaceStore.project;
   if (!project) return;
-  workspaceStore.pendingAgentMessage = { directory: project.directory, model: "", reasoningEffort: "", prompt: `为当前项目创作角色定妆，资产 ID 为 ${assetId}。先用 productionSpec(readAsset) 读取角色及现有定妆，已有采用身份就复用。人设待定时先在对话展示不同人选；人设已定则在当前项目画布创建全身母版与派生图片节点，先生成两张 9:16 母版供我选片。等我选定，再让人脸近景、九宫格表情和转面板实际引用同一张母版并生成。将采用的定妆关联回上述项目角色，沿用现有选角与收藏流程。` };
+  workspaceStore.pendingAgentMessage = { directory: project.directory, model: "", reasoningEffort: "", prompt: characterId ? `用 productionSpec(readAsset) 读取角色 ${characterId} 和本片造型 ${assetId}。在项目画布用同一角色的脸部身份参考制作该角色穿着本套妆发、衣服和配饰的定装图。沿用该造型的描述。将选定图片仅采用到造型资产 ${assetId}，保留角色原定妆和其他造型。` : `为当前项目创作角色定妆，资产 ID 为 ${assetId}。先用 productionSpec(readAsset) 读取角色及现有定妆，已有采用身份就复用。人设待定时先在对话展示不同人选；人设已定则在当前项目画布创建全身母版与派生图片节点，先生成两张 9:16 母版供我选片。等我选定，再让人脸近景、九宫格表情和转面板实际引用同一张母版并生成。将采用的定妆关联回上述项目角色，沿用现有选角与收藏流程。` };
   agentVisible.value = true;
 }
 const voiceVisible = ref(false);

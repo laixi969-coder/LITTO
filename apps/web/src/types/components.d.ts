@@ -18,6 +18,7 @@ declare module 'vue' {
     BrandLogo: typeof import('./../components/brandLogo.vue')['default']
     CanvasShortcuts: typeof import('./../components/settings/panels/general/canvasShortcuts.vue')['default']
     CastSelector: typeof import('./../components/castSelector.vue')['default']
+    CharacterLook: typeof import('./../components/characterLook.vue')['default']
     CharacterPicker: typeof import('./../components/characterPicker.vue')['default']
     ConnectModel: typeof import('./../components/connectModel/index.vue')['default']
     Conversation: typeof import('./../components/agent/conversation.vue')['default']

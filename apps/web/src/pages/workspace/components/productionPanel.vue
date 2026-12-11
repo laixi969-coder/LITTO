@@ -56,8 +56,9 @@
             <p class="reviewHint">只填名称即可建立。已有四视图或定妆图直接在下面选图，不用重填设定；其余字段按需展开。</p>
             <div class="fieldGrid">
               <label>类型<select v-model="asset.type"><option v-for="item in assetTypes" :key="item[0]" :value="item[0]">{{ item[1] }}</option></select></label>
+              <label v-if="asset.type === 'Wardrobe'">造型所属角色<select v-model="asset.wornBy" :disabled="!!assetDetails.attributes?.characterLook"><option value="">独立服装</option><option v-for="person in assets.filter(item => item.type === 'Character')" :key="person.id" :value="person.id">{{ person.name }}</option></select></label>
               <label>名称<input v-model="asset.name" /></label>
-              <label>定妆参考图（可选）<select v-model="asset.authoritativeReference"><option value="">未选择</option><option v-for="image in assetImages" :key="image.id" :value="image.id">{{ image.source === 'upload' ? '上传' : '生成 / 导入' }} · {{ image.id.slice(-8) }}</option></select></label>
+              <label>{{ asset.wornBy ? "该角色穿着本套造型的定装图" : "定妆参考图（可选）" }}<select v-model="asset.authoritativeReference"><option value="">未选择</option><option v-for="image in assetImages" :key="image.id" :value="image.id">{{ image.source === 'upload' ? '上传' : '生成 / 导入' }} · {{ image.id.slice(-8) }}</option></select></label>
               <label>上传参考照片（可选）<input type="file" accept="image/png,image/jpeg,image/webp" @change="run(() => uploadReference($event, true))" /></label>
             </div>
             <img v-if="assetImage" class="assetPortrait" :src="mediaUrl(assetImage.url)" :alt="`${asset.name || '角色'}定妆参考`" />
@@ -67,6 +68,12 @@
               <button type="button" :disabled="!assetAudioReference" @click="run(bindAssetAudio)">绑定音色</button>
               <div v-for="item in assetAudioBindings" :key="item.id">{{ references.find(ref => ref.id === item.referenceId)?.name }} <button type="button" @click="run(() => removeAssetAudio(item))">解除绑定</button></div>
             </div>
+            <div v-if="asset.type === 'Character' && editingAsset" class="characterLooks">
+              <h3>本片造型</h3>
+              <characterLook name="默认定装" :imageUrl="lookImage(asset.authoritativeReference || assetDetails.defaultLookReference)" :detail="asset.defaultCostume" />
+              <button v-for="look in characterLooks(editingAsset)" :key="look.id" type="button" @click="run(() => editAsset(look))"><characterLook :name="look.name" :imageUrl="lookImage(look.attributes?.authoritativeReference)" /></button>
+              <button type="button" @click="run(startCharacterLook)">新增造型</button>
+            </div>
             <details class="assetImagePicker">
               <summary>从上传或生成结果中选图（{{ assetImages.length }}）</summary>
               <button type="button" @click="run(refreshAssetLibrary)">刷新图片</button>
@@ -75,9 +82,11 @@
             <details class="assetAdvanced">
               <summary>更多设定（可选）：生成约束、表演习惯与检索标签</summary>
               <div class="fieldGrid">
-                <label>几何、肤质、材质与空间说明<textarea v-model="asset.description" /></label>
+                <label>{{ asset.type === 'Wardrobe' && asset.wornBy ? '本套服装、妆发与配饰' : '几何、肤质、材质与空间说明' }}<textarea v-model="asset.description" /></label>
                 <label>不可改变的特征（每行一项）<textarea v-model="asset.invariants" /></label>
                 <template v-if="asset.type === 'Character'">
+                  <label>跨造型保留的身份特征<textarea v-model="asset.identityDescription" /></label>
+                  <label>默认定装的穿搭<textarea v-model="asset.defaultCostume" /></label>
                   <label>说话与演唱习惯<textarea v-model="asset.speech" /></label>
                   <label>表演与行为习惯<textarea v-model="asset.behavior" /></label>
                 </template>
@@ -88,8 +97,8 @@
               </details>
               <p class="reviewHint">气质标签仅用于资产库检索与去重，不参与生成；不凭性别、年龄或职业预设脸型。</p>
             </details>
-            <button type="button" :disabled="!asset.name.trim() || asset.type !== 'Character'" @click="run(generateCharacter)">创作角色定妆</button>
-            <button type="button" :disabled="!asset.name.trim()" @click="run(createAsset)">{{ editingAsset ? '保存为新版本' : '建立资产' }}</button><button v-if="editingAsset" type="button" @click="clearAsset">取消编辑</button>
+            <button v-if="asset.type === 'Character' || asset.type === 'Wardrobe' && asset.wornBy" type="button" :disabled="!asset.name.trim()" @click="run(generateCharacter)">{{ asset.wornBy ? '创作本套定装图' : '创作角色定妆' }}</button>
+            <button type="button" :disabled="!asset.name.trim()" @click="run(createAsset)">{{ editingAsset ? '保存为新版本' : '建立资产' }}</button><button v-if="editingAsset || asset.wornBy" type="button" @click="clearAsset">取消编辑</button>
             <ul v-if="editingAsset"><li v-for="version in assetVersions" :key="version.version">v{{ version.version }} · {{ version.approvalStatus }} <button v-if="version.approvalStatus === 'approved'" type="button" @click="run(() => rollbackAsset(version.version))">恢复此版本</button></li></ul>
           </details>
         </template>
@@ -147,9 +156,20 @@
             <imageRegion v-if="draft.inspectionRegion && inspectionImage" v-model="draft.inspectionRegion" :src="mediaUrl(inspectionImage.url)" label="检查区域" :disabled="busy" @update:modelValue="dirty = true" />
             <p v-else-if="draft.inspectionRegion">请先选择或生成关键帧，再框选检查区域。</p>
             <h3>出场资产</h3>
+            <p v-if="looksLoading" role="status">正在读取待保存的镜头造型…</p>
+            <p v-if="looksError" role="alert">{{ looksError }}</p>
             <div class="checkList">
-              <div v-for="item in assets" :key="item.id">
+              <div v-for="item in assets.filter(asset => !asset.attributes?.characterLook || draft.assetIds.includes(asset.id))" :key="item.id">
                 <label><input v-model="draft.assetIds" type="checkbox" :value="item.id" @change="changeShotAsset(item.id)" />{{ item.name }} · {{ item.approvalStatus === 'approved' ? '已批准' : '草稿' }}</label>
+                <template v-if="item.type === 'Character' && (draft.visibleAssetIds ?? draft.assetIds).includes(item.id)">
+                  <characterLook v-if="resolvedLooks[item.id]" :name="resolvedLooks[item.id]!.name" :imageUrl="lookImage(resolvedLooks[item.id]!.referenceMediaId)" :detail="lookSources[resolvedLooks[item.id]!.source] + (lookPending(item.id) ? ' · 待保存' : '')" />
+                  <label v-if="characterLooks(item.id).length && (draft.sceneId || draft.source?.sceneId)">本场造型<select :value="sceneLookId(item.id)" @change="run(() => saveSceneLook(item.id, ($event.target as HTMLSelectElement).value))"><option value="">未指定</option><option v-for="look in characterLooks(item.id)" :key="look.id" :value="look.id">{{ look.name }}</option></select></label>
+                  <label v-if="characterLooks(item.id).length">本镜造型<select :value="draft.wardrobeByCharacter?.[item.id] === null ? 'original' : draft.wardrobeByCharacter?.[item.id] || ''" @change="selectShotLook(item.id, ($event.target as HTMLSelectElement).value)"><option value="">沿用本场或接戏造型</option><option value="original">角色原始定装</option><option v-for="look in characterLooks(item.id)" :key="look.id" :value="look.id">{{ look.name }}</option></select></label>
+                  <template v-if="resolvedLooks[item.id]">
+                    <small v-if="resolvedLooks[item.id]!.wearNote">镜头起始穿着 · {{ resolvedLooks[item.id]!.wearNote }}</small>
+                    <label>镜尾穿着状态<input :value="wearState(item.id)" @input="setWearState(item.id, ($event.target as HTMLInputElement).value)" /></label>
+                  </template>
+                </template>
                 <label v-if="draft.assetIds.includes(item.id)"><input type="checkbox" :checked="(draft.visibleAssetIds ?? draft.assetIds).includes(item.id)" @change="setAssetVisibility(item.id, ($event.target as HTMLInputElement).checked)" />出镜</label>
                 <label v-if="(draft.visibleAssetIds ?? draft.assetIds).includes(item.id)"><input type="checkbox" :checked="draft.initiallyHiddenAssetIds?.includes(item.id)" @change="setLaterAppearance(item.id, ($event.target as HTMLInputElement).checked)" />稍后入画</label>
               </div>
@@ -208,6 +228,9 @@
               <p>{{ preview.request.providerId }} / {{ preview.request.modelId }} · 实际画幅 {{ preview.request.ratio }} · {{ preview.request.size || preview.request.resolution }}</p>
               <p v-for="warning in preview.compiled.warnings" :key="warning" class="attention">{{ warning }}</p>
               <p v-for="item in preview.compiled.degradations" :key="item.role" class="attention">{{ item.role }}：{{ item.strategy }}</p>
+              <div v-for="(look, id) in preview?.compiled?.resolvedLooks" :key="id">
+                <characterLook :name="(assets.find(item => item.id === id)?.name ?? '') + ' · ' + look.name" :imageUrl="lookImage(look.referenceMediaId)" :detail="lookSources[look.source as keyof typeof lookSources]" />
+              </div>
               <div class="sentReferences"><figure v-for="item in compiledMedia" :key="item.id"><img v-if="item.mime.startsWith('image/')" :src="mediaUrl(item.url)" :alt="item.role + ' 实际发送参考'" /><video v-else-if="item.mime.startsWith('video/')" :src="mediaUrl(item.url)" controls preload="metadata" /><audio v-else :src="mediaUrl(item.url)" controls /><figcaption>{{ item.role }} · {{ item.id }}</figcaption></figure></div>
               <details><summary>查看实际发送的镜头规格与参考</summary><pre>{{ preview.compiled.prompt }}</pre></details>
               <label><input v-model="asBatch" type="checkbox" />本次生成登记为抽卡批次，完成后在「检查与采用」页对比并选出定妆图</label>
@@ -316,6 +339,8 @@ const workspaceStore = useWorkspaceStore();
 const missingCanvasShot = ref<{ id: string; title: string }>();
 import { ElMessageBox } from "element-plus";
 import { canManageModels } from "@/lib/session";
+import characterLook from "@/components/characterLook.vue";
+import { lookSources, useShotLooks } from "@/lib/shotLooks";
 import characterPicker from "@/components/characterPicker.vue";
 import type { CharacterSelection } from "@/lib/characterAssets";
 import type { MediaModel } from "@toonflow/tools-scaffold/runtime";
@@ -324,7 +349,7 @@ import { needsLipSync, qualityReviewPlan } from "@toonflow/tool-media-generation
 const visible = defineModel<boolean>({ default: false });
 const props = defineProps<{ projectId?: string; directory: string }>();
 const projectId = props.projectId;
-const emit = defineEmits<{ generateCharacter: [assetId: string] }>();
+const emit = defineEmits<{ generateCharacter: [assetId: string, characterId?: string] }>();
 const section = ref("overview"), busy = ref(false), error = ref(""), message = ref("");
 const batchBusy = ref(false), projectMedia = ref<any[]>([]), mediaFilter = ref("");
 const mediaVersionLabel = (status: string) => ({ variant: "关键帧候选", candidate: "视频候选", hero: "当前主帧", approved: "已批准", superseded: "历史版本", rejected: "未采用" }[status] ?? status);
@@ -375,7 +400,7 @@ const importedCharacterIds = computed(() => libraryAssets.value.filter(entry => 
 const editingAsset = ref(""), assetVersions = ref<any[]>([]);
 const assetAudioReference = ref(""), assetAudioBindings = ref<any[]>([]);
 const emptyPersona = () => ({ bearing: "", gaze: "", focus: "", rapport: "" });
-const asset = ref({ type: "Character", name: "", description: "", invariants: "", speech: "", behavior: "", authoritativeReference: "", referenceMediaIds: [] as string[], personaTags: emptyPersona() });
+const asset = ref({ type: "Character", wornBy: "", identityDescription: "", defaultCostume: "", name: "", description: "", invariants: "", speech: "", behavior: "", authoritativeReference: "", referenceMediaIds: [] as string[], personaTags: emptyPersona() });
 let savedAsset = JSON.stringify(asset.value);
 const assetImages = ref<any[]>([]);
 const assetEditor = ref<HTMLDetailsElement>();
@@ -408,7 +433,15 @@ watch(shotId, () => { asBatch.value = false; batchId.value = ""; batchAssetId.va
 const cameraTrajectory = ref<CameraTrajectory>();
 const imageAndCameraOnly = ref(false);
 const stateNotes = ref<Record<string, string>>({});
-const shotAssets = computed(() => assets.value.filter(item => detail.value?.assetIds?.includes(item.id)));
+const shotAssets = computed(() => {
+  const shot = detail.value;
+  const ids = new Set<string>(shot?.assetIds);
+  for (const id of shot?.visibleAssetIds ?? shot?.assetIds ?? []) {
+    const lookId = shot.state?.start?.characters?.[id]?.wardrobeId;
+    if (lookId) ids.add(lookId);
+  }
+  return assets.value.filter(item => ids.has(item.id));
+});
 const targetId = ref(""), reviewNote = ref(""), observation = ref("");
 const comparePanel = ref<InstanceType<typeof productionCompare>>();
 const reviewNoteInput = ref<HTMLTextAreaElement>();
@@ -470,7 +503,7 @@ async function request(path: string, method = "GET", body?: unknown) {
   if (method !== "GET") window.dispatchEvent(new Event("milimiliProductionUpdated"));
   return result;
 }
-async function run(action: () => Promise<unknown>) {
+async function run(action: () => unknown) {
   if (busy.value) return;
   busy.value = true; error.value = ""; message.value = "";
   try { await action(); } catch (cause) { if (!controller.signal.aborted && cause !== "cancel" && cause !== "close") error.value = cause instanceof Error ? cause.message : String(cause); }
@@ -531,21 +564,36 @@ async function saveWorld() {
   await request(`/projects/${projectId}/looks/project`, "PUT", look.value);
   worldDirty.value = false; preview.value = null; message.value = "世界与影调已保存";
 }
-function clearAsset() { assetDetails = {}; editingAsset.value = ""; assetVersions.value = []; assetAudioBindings.value = []; assetAudioReference.value = ""; asset.value = { type: "Character", name: "", description: "", invariants: "", speech: "", behavior: "", authoritativeReference: "", referenceMediaIds: [] as string[], personaTags: emptyPersona() }; savedAsset = JSON.stringify(asset.value); }
+function clearAsset() { assetDetails = {}; editingAsset.value = ""; assetVersions.value = []; assetAudioBindings.value = []; assetAudioReference.value = ""; asset.value = { type: "Character", wornBy: "", identityDescription: "", defaultCostume: "", name: "", description: "", invariants: "", speech: "", behavior: "", authoritativeReference: "", referenceMediaIds: [] as string[], personaTags: emptyPersona() }; savedAsset = JSON.stringify(asset.value); }
 async function editAsset(item: any) {
   if (JSON.stringify(asset.value) !== savedAsset) throw new Error("请先保存当前资产，再切换编辑对象");
   const value = await request(`/assets/${item.id}`); assetDetails = value; editingAsset.value = item.id; assetVersions.value = value.versions;
   assetAudioBindings.value = value.bindings.filter((binding: any) => binding.role === "AUDIO"); assetAudioReference.value = "";
-  asset.value = { type: value.type, name: value.name, description: value.description, invariants: value.invariants.join("\n"), speech: value.attributes?.characterDirection?.speech ?? "", behavior: value.attributes?.characterDirection?.behavior ?? "", authoritativeReference: value.attributes?.authoritativeReference ?? "", referenceMediaIds: references.value.filter(ref => value.references.includes(ref.id) && ref.mediaId).map(ref => ref.mediaId), personaTags: { ...emptyPersona(), ...(value.personaTags ?? {}) } };
+  asset.value = { type: value.type, identityDescription: value.attributes?.identityDescription ?? "", defaultCostume: value.attributes?.styling?.costume ?? "", wornBy: value.attributes?.characterLook ? value.attributes.wornBy : "", name: value.name, description: value.description, invariants: value.invariants.join("\n"), speech: value.attributes?.characterDirection?.speech ?? "", behavior: value.attributes?.characterDirection?.behavior ?? "", authoritativeReference: value.attributes?.authoritativeReference ?? "", referenceMediaIds: references.value.filter(ref => value.references.includes(ref.id) && ref.mediaId).map(ref => ref.mediaId), personaTags: { ...emptyPersona(), ...(value.personaTags ?? {}) } };
   savedAsset = JSON.stringify(asset.value);
   if (assetEditor.value) { assetEditor.value.open = true; assetEditor.value.scrollIntoView({ block: "start", behavior: "smooth" }); }
+}
+function characterLooks(characterId: string) {
+  return assets.value.filter(item => item.type === "Wardrobe" && item.attributes?.characterLook && item.attributes.wornBy === characterId);
+}
+function startCharacterLook() {
+  if (JSON.stringify(asset.value) !== savedAsset) throw new Error("请先保存角色修改");
+  const owner = editingAsset.value;
+  clearAsset();
+  asset.value.type = "Wardrobe";
+  asset.value.wornBy = owner;
 }
 const personaPayload = (tags: Record<string, string>) => Object.fromEntries(Object.entries(tags).filter(([, v]) => v));
 async function createAsset() {
   if (editingAsset.value) await ElMessageBox.confirm("将建立新的资产版本，已采用镜头需重新检查。历史版本保留。", "建立版本", { confirmButtonText: "建立", cancelButtonText: "取消" });
   const tags = personaPayload(asset.value.personaTags);
-  const { speech, behavior, authoritativeReference, referenceMediaIds, ...form } = asset.value;
+  const { wornBy, identityDescription, defaultCostume, speech, behavior, authoritativeReference, referenceMediaIds, ...form } = asset.value;
   const attributes = { ...(assetDetails.attributes ?? {}), ...(asset.value.type === "Character" ? { characterDirection: { ...assetDetails.attributes?.characterDirection, speech, behavior } } : {}) };
+  if (form.type === "Character") {
+    if (identityDescription || attributes.identityDescription) attributes.identityDescription = identityDescription.trim();
+    if (defaultCostume || attributes.styling?.costume) attributes.styling = { ...attributes.styling, costume: defaultCostume.trim() };
+  }
+  if (form.type === "Wardrobe" && wornBy) Object.assign(attributes, { characterLook: true, wornBy });
   if (authoritativeReference) attributes.authoritativeReference = authoritativeReference;
   else attributes.authoritativeReference = null;
   const selectedReferences: string[] = [];
@@ -607,7 +655,51 @@ async function saveShot() {
   await refreshResults();
   if (target.value) selectVersion(target.value);
 }
+function sceneLookId(characterId: string) {
+  const shot = draft.value;
+  const key = shot.source?.sceneId ? JSON.stringify([shot.source.revisionId, shot.source.sceneId]) : shot.sceneId;
+  return sequences.value.find(item => item.id === shot.sequenceId)?.wardrobeByScene?.[key]?.[characterId] ?? "";
+}
+async function saveSceneLook(characterId: string, lookId: string) {
+  await saveShot();
+  const sequence = sequences.value.find(item => item.id === draft.value.sequenceId);
+  sequence.wardrobeByScene = await request(`/shots/${shotId.value}/sceneWardrobe`, "PUT", { characterId, lookId: lookId || null });
+  preview.value = null;
+  await selectShot(shotId.value);
+}
+const { looks: resolvedLooks, lookPending, loading: looksLoading, error: looksError } = useShotLooks(() => detail.value, () => draft.value);
+function lookImage(mediaId?: string | null) {
+  const url = mediaId && assetPortraits.value[mediaId];
+  return url ? mediaUrl(url) : undefined;
+}
+function wearState(characterId: string) {
+  const lookId = resolvedLooks.value[characterId]?.lookId;
+  const delta = draft.value.intendedStateDelta;
+  return lookId ? delta?.wardrobe?.[lookId]?.note : delta?.characters?.[characterId]?.defaultWearNote;
+}
+function setWearState(characterId: string, note: string) {
+  const look = resolvedLooks.value[characterId];
+  if (!look) return;
+  const delta = draft.value.intendedStateDelta ??= {};
+  const group = delta[look.lookId ? "wardrobe" : "characters"] ??= {};
+  const id = look.lookId ?? characterId;
+  const field = look.lookId ? "note" : "defaultWearNote";
+  const value = { ...group[id] };
+  if (note.trim()) value[field] = note;
+  else delete value[field];
+  if (Object.keys(value).length) group[id] = value;
+  else delete group[id];
+  dirty.value = true;
+}
+function selectShotLook(characterId: string, lookId: string) {
+  const selections = { ...draft.value.wardrobeByCharacter };
+  if (lookId) selections[characterId] = lookId === "original" ? null : lookId;
+  else delete selections[characterId];
+  draft.value.wardrobeByCharacter = selections;
+  dirty.value = true;
+}
 function changeShotAsset(id: string) {
+  if (!draft.value.assetIds.includes(id) && draft.value.wardrobeByCharacter) delete draft.value.wardrobeByCharacter[id];
   if (draft.value.visibleAssetIds) draft.value.visibleAssetIds = [...new Set([...draft.value.visibleAssetIds, id])].filter(value => draft.value.assetIds.includes(value));
   if (draft.value.initiallyHiddenAssetIds) draft.value.initiallyHiddenAssetIds = draft.value.initiallyHiddenAssetIds.filter((value: string) => draft.value.assetIds.includes(value));
   dirty.value = true;
@@ -670,7 +762,7 @@ async function createShot() {
   sequenceId.value = sequence.id;
   let scene = sequence.scenes?.[0];
   if (!scene) { scene = await request(`/projects/${projectId}/scenes`, "POST", { sequenceId: sequence.id, name: "场景 1" }); sequence.scenes = [scene]; }
-  const item = await request(`/projects/${projectId}/shots`, "POST", { sequenceId: sequence.id, sceneId: scene.id, title: `镜头 ${sequenceShots.value.length + 1}` });
+  const item = await request(`/projects/${projectId}/shots`, "POST", { sequenceId: sequence.id, sceneId: scene.id, duration: duration.value || 5, title: `镜头 ${sequenceShots.value.length + 1}` });
   shots.value.push(item); await selectShot(item.id); section.value = "shot";
 }
 async function selectSequence(id: string) {
@@ -866,7 +958,7 @@ function plannedNote(value: unknown) {
   if (typeof state.heldBy === "string" && state.heldBy !== "unknown") parts.push(`由 ${assets.value.find(item => item.id === state.heldBy)?.name ?? state.heldBy} 拿着`);
   for (const [key, item] of Object.entries(state)) {
     if (["name", "present", "heldBy", "note"].includes(key) || item === null || item === "") continue;
-    parts.push(`${key}：${typeof item === "object" ? JSON.stringify(item) : item}`);
+    parts.push(`${key === "defaultWearNote" ? "默认定装穿着状态" : key}：${typeof item === "object" ? JSON.stringify(item) : item}`);
   }
   return parts.join("，") || "与开始时一致";
 }
@@ -999,8 +1091,9 @@ async function removeLibraryAsset(entry: any) {
   message.value = `已从资产库删除：${entry.name}`;
 }
 async function generateCharacter() {
+  const owner = asset.value.type === "Wardrobe" ? asset.value.wornBy : undefined;
   const item = editingAsset.value && JSON.stringify(asset.value) === savedAsset ? { id: editingAsset.value } : await createAsset();
-  emit("generateCharacter", item.id);
+  emit("generateCharacter", item.id, owner);
   visible.value = false;
 }
 async function openLibrary(type?: "Character") {
@@ -1035,6 +1128,7 @@ defineExpose({ flushSave, openShot, openLibrary });
   .fieldGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
   .checkList { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; label { flex-direction: row; align-items: center; } input { width: 20px; min-height: 20px; } }
   .jobList { padding: 0; list-style: none; li { padding: 12px 0; border-bottom: 1px solid var(--studioBorder); display: flex; justify-content: space-between; gap: 16px; } small { display: block; } }
+  .characterLooks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; h3 { width: 100%; } }
   .assetPortrait { display: block; width: 180px; max-height: 240px; object-fit: contain; margin: 12px 0; border-radius: var(--ui-radius); }
   .assetImagePicker { margin: 12px 0; summary { cursor: pointer; } .assetImageGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; max-height: 360px; overflow: auto; button, label { padding: 6px; display: flex; flex-direction: column; gap: 4px; &[aria-pressed="true"] { outline: 2px solid var(--el-color-primary); } img { width: 100%; height: 120px; object-fit: contain; } span { font-size: 11px; } } } }
   .libraryFilters, .libraryManagement, .assetEditor { margin: 16px 0; summary { cursor: pointer; padding: 12px 0; } }

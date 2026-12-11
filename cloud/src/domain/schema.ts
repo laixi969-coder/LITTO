@@ -48,6 +48,8 @@ export const assetInput = z.object({
     type: z.enum(ASSET_TYPES), name: z.string().min(1).max(120),
     description: z.string().default(""),
     attributes: z.object({
+        characterLook: z.boolean().optional(),
+        identityDescription: z.string().max(4000).optional(),
         casting: castingSchema.optional(),
         characterDirection: z.object({
             speech: z.string().trim().max(2000), behavior: z.string().trim().max(2000),
@@ -213,6 +215,7 @@ export const shotInput = z.object({
     }).strict().optional().describe("正式生成前由导演填写的跨镜关系；continuous/coverage须指定continuityFromShotId，parallel可指定本支线更早镜头，opening/ellipsis/montage不继承无关前镜状态"),
     narrativeFunction: z.enum(NARRATIVE_FUNCTIONS).default("Establish"),
     assetIds: z.array(z.string()).default([]),
+    wardrobeByCharacter: z.record(z.string().min(1), z.string().min(1).nullable()).optional(),
     visibleAssetIds: z.array(z.string()).optional().describe("本镜实际出镜的资产，须为 assetIds 的子集；画外声音保留在对白中。省略时兼容旧镜头，沿用 assetIds；空数组表示无人无物出镜"),
     initiallyHiddenAssetIds: z.array(z.string().min(1)).optional().describe("本镜稍后才入画或揭示的出镜资产。首帧不发送其外观和专属参考，视频按本镜动作揭示"),
     action: z.string().default(""), performance: z.object({ emotion: z.string().default(""), intensity: z.number().default(0.5), eyeline: z.string().default(""), lookTarget: z.string().default(""), gesture: z.string().default(""), timing: z.string().default("") }).default({}),

@@ -18,7 +18,7 @@ export const librarySearchSchema = z.object({
 
 // 演员自身的习惯可以复用，项目人物关系、配音记录和来源标记不能成为下一部作品的事实。
 function reusableAttributes(attributes: Record<string, any> = {}) {
-  const { importedFrom, libraryActorName, authoritativeReference, authoritativePromotedAt, voice, voiceId, characterDirection, ...rest } = attributes;
+  const { wornBy, characterLook, importedFrom, libraryActorName, authoritativeReference, authoritativePromotedAt, voice, voiceId, characterDirection, ...rest } = attributes;
   return { ...rest, ...(characterDirection ? { characterDirection: { speech: characterDirection.speech ?? "", behavior: characterDirection.behavior ?? "", relationships: "" } } : {}) };
 }
 

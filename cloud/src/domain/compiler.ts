@@ -1,10 +1,11 @@
 import { bad, notFound } from "../util.ts";
 import { all, get, type Row, type Scope } from "../db.ts";
 import { validateVisibleAssets } from "./shots.ts";
-import { statesOf, validateStateDelta, continuityPredecessor, shotLighting } from "./state.ts";
+import { statesOf, validateStateDelta, continuityPredecessor, shotLighting, shotLooks } from "./state.ts";
 import { route, type Policy } from "../providers/router.ts";
 import { modelView } from "../providers/registry.ts";
 import { ensureCropMedia, viewOf } from "./panorama.ts";
+import { dressedCharacter, isCharacterLook } from "./characterLooks.ts";
 import { ensureReferenceCrop } from "./referenceCrop.ts";
 import { validateActionTimeline, validateMusicVideoTiming } from "./schema.ts";
 import type { ShotInput } from "./schema.ts";
@@ -73,6 +74,7 @@ function describeCompactRecord(value: unknown, depth = 0): string {
 
 
 export type Compiled = {
+    resolvedLooks?: ReturnType<typeof shotLooks>;
     prompt: string; negativePrompt: string;
     inputs: { referenceId: string; mediaId: string | null; text?: string; role: string; weight: number; lockLevel: string; sent: boolean }[];
     degradations: { role: string; strategy: string }[]; warnings: string[]; freedomMap: Record<string, string[]>; sections: Record<string, string>;
@@ -149,7 +151,18 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         const wardrobeId = state.start.characters[id]?.wardrobeId;
         if (wardrobeId && projectAssets.get(wardrobeId)?.type === "Wardrobe") relevantIds.add(wardrobeId);
     }
-    const assets = [...relevantIds].map(id => projectAssets.get(id)!) as any[];
+    const resolvedLooks = shotLooks(s, shot, state.start, projectAssets);
+    const selectedLooks = new Map<string, Row>();
+    for (const id of relevantIds) {
+        const look = projectAssets.get(resolvedLooks[id]?.lookId ?? "");
+        if (look) selectedLooks.set(id, look);
+    }
+    for (const id of relevantIds) {
+        const asset = projectAssets.get(id);
+        if (isCharacterLook(asset) && selectedLooks.get(asset.attributes.wornBy)?.id !== id) relevantIds.delete(id);
+    }
+    const assets = [...relevantIds].map(id => selectedLooks.has(id) ? dressedCharacter(projectAssets.get(id)!, selectedLooks.get(id)!) : projectAssets.get(id)!) as Row[];
+    const selectedLookIds = new Set([...selectedLooks.values()].map(look => look.id));
     const coveredByHero = (id: string) => kind === "video" && !!extra.startFrameMediaId && !initiallyHidden.has(id);
     const assetRefOwners = s.list("reference_bindings", { projectId: proj, targetType: "asset" });
     const assetBindings = assets.flatMap(asset => {
@@ -158,7 +171,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         const audio = kind === "video" && ["Character", "Creature"].includes(asset.type)
             ? bound.filter(binding => binding.role === "AUDIO")
                 .map(binding => ({ ...binding, notes: `${asset.name} 的音色参考` })) : [];
-        if (coveredByHero(asset.id) || asset.attributes?.authoritativeReference) return audio;
+        if (coveredByHero(asset.id) || selectedLooks.has(asset.id) || selectedLookIds.has(asset.id) || asset.attributes?.authoritativeReference) return audio;
         const role = ["Character", "Creature"].includes(asset.type) ? "IDENTITY"
             : asset.type === "Wardrobe" ? "WARDROBE" : asset.type === "Environment" ? "ENVIRONMENT" : "GEOMETRY";
         const inherited: Row[] = bound.filter(binding => binding.role === role)
@@ -177,6 +190,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         const owners = assetRefOwners.filter(owner => owner.referenceId === binding.referenceId).map(owner => owner.targetId);
         for (const asset of projectAssets.values()) if (asset.references?.includes(binding.referenceId)
             || reference?.mediaId && asset.attributes?.authoritativeReference === reference.mediaId) owners.push(asset.id);
+        if (depictsAsset && owners.some(id => selectedLooks.has(id)) && !binding.crop && ![...selectedLooks.values()].some(look => look.attributes.authoritativeReference === reference?.mediaId)) return false;
         return !owners.length || owners.some(id => depictsAsset ? relevantIds.has(id) : !initiallyHidden.has(id));
     });
     const model = modelView(get("SELECT * FROM models WHERE id=?", modelId)!);
@@ -185,11 +199,12 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     const start = Object.fromEntries(["characters", "wardrobe", "props", "environment"].map(group => [group,
         Object.fromEntries(Object.entries(state.start[group as keyof typeof state.start]).filter(([id]) => relevantIds.has(id) && !initiallyHidden.has(id)).map(([id, value]) => {
             if (!value || typeof value !== "object" || Array.isArray(value)) return [id, value];
-            const { heldBy, present, ...rest } = value;
+            const { heldBy, present, defaultWearNote, ...rest } = value;
             return [id, { ...rest, ...(heldBy && relevantIds.has(heldBy) && !initiallyHidden.has(heldBy) ? { heldBy: projectAssets.get(heldBy)?.name ?? heldBy } : {}) }];
         })),
     ]));
     const warnings: string[] = [];
+    for (const look of selectedLooks.values()) if (!look.attributes.authoritativeReference) warnings.push(`创作准备未完成：造型「${look.name}」需要该角色穿着本套服装的定装图`);
     warnings.push(...continuityPlanningIssues(shot, s.list("shots", { sequenceId: shot.sequenceId }, "ord, id").some(item => item.ord < shot.ord))
         .map(issue => `创作准备未完成：${issue}`));
     if (kind === "video") warnings.push(...cameraDirectionIssues(shot as ShotInput).map(issue => `创作准备未完成：${issue}`));
@@ -229,7 +244,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     let used = kind === "video" && extra.startFrameMediaId ? 1 : 0;
     // 已验收主帧承载视频身份；关键帧生成须实际发送定妆图，不能只把媒体 ID 写进提示词。
     for (const asset of assets) {
-        if (coveredByHero(asset.id)) continue;
+        if (coveredByHero(asset.id) || selectedLookIds.has(asset.id)) continue;
         const mediaId = asset.attributes?.authoritativeReference;
         if (!mediaId) continue;
         const media = s.get("media", mediaId);
@@ -297,7 +312,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     if (kind === "video" && extra.startFrameMediaId && caps.multiReference && !(adapter === "openai-compatible") && used < maxInputs) {
         const priority: Record<string, number> = { Character: 0, Creature: 0, Wardrobe: 1, Prop: 2, Product: 2, Vehicle: 3 };
         const supplemental = assets
-            .filter(asset => coveredByHero(asset.id) && asset.type in priority)
+            .filter(asset => coveredByHero(asset.id) && !selectedLookIds.has(asset.id) && asset.type in priority)
             .sort((left, right) => (priority[left.type] ?? 9) - (priority[right.type] ?? 9));
         for (const asset of supplemental) {
             if (used >= maxInputs) break;
@@ -324,9 +339,9 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     if (sequenceKindSchema.options.includes(s.get("sequences", shot.sequenceId)?.kind ?? "story")) {
       for (const asset of assets) {
         if (asset.approvalStatus !== "approved") warnings.push(`创作准备未完成：资产「${asset.name}」尚未采用，请先固定设定再生成正式镜头`);
-        if (coveredByHero(asset.id) || !["Character", "Creature", "Wardrobe", "Environment", "Product", "Vehicle", "Prop"].includes(asset.type)) continue;
+        if (coveredByHero(asset.id) || selectedLookIds.has(asset.id) || !["Character", "Creature", "Wardrobe", "Environment", "Product", "Vehicle", "Prop"].includes(asset.type)) continue;
         const role = ["Character", "Creature"].includes(asset.type) ? "IDENTITY" : asset.type === "Wardrobe" ? "WARDROBE" : asset.type === "Environment" ? "ENVIRONMENT" : "GEOMETRY";
-        const referenceIds = [...(asset.references ?? []), ...s.list("reference_bindings", { targetType: "asset", targetId: asset.id }).map(binding => binding.referenceId)];
+        const referenceIds = selectedLooks.has(asset.id) ? [] : [...(asset.references ?? []), ...s.list("reference_bindings", { targetType: "asset", targetId: asset.id }).map(binding => binding.referenceId)];
         const mediaIds = new Set([asset.attributes?.authoritativeReference, ...referenceIds.map(id => s.get("refs", id)?.mediaId)].filter(Boolean));
         if (!inputs.some(input => input.sent && input.role === role && (mediaIds.has(input.mediaId) || referenceIds.includes(input.referenceId)))) warnings.push(`创作准备未完成：资产「${asset.name}」没有实际发送 ${role} 参考图，请绑定该资产参考或选择支持足够参考输入的模型`);
       }
@@ -355,7 +370,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     const reactions = brief?.dialogue.lines.flatMap((line, index) => (line.reactions ?? []).map(reaction => ({ ...reaction, lineNumber: index + 1 }))) ?? [];
     if (kind === "image" && initiallyHidden.size && !cam.design?.start?.trim()) warnings.push("创作准备未完成：有资产稍后才揭示，请在 camera.design.start 写明首帧实际可见的持物、遮挡与位置");
     const appearance = assets.flatMap(asset => {
-        const attributes = Object.fromEntries(Object.entries(asset.attributes ?? {}).filter(([key]) => !["characterDirection", "authoritativeReference", "authoritativePromotedAt", "importedFrom", "libraryActorName", "casting", "biography", "backstory", "relationships", "voice", "voiceId"].includes(key)));
+        const attributes = Object.fromEntries(Object.entries(asset.attributes ?? {}).filter(([key]) => !["characterLook", "wornBy", "characterDirection", "authoritativeReference", "authoritativePromotedAt", "importedFrom", "libraryActorName", "casting", "biography", "backstory", "relationships", "voice", "voiceId"].includes(key)));
         const summary = describeCompactRecord(attributes);
         return summary ? [`${asset.name}（${summary}）`] : [];
     });
@@ -687,6 +702,18 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
         const planned = techniquePlan(shot, stage);
         if (planned.length) warnings.push(`${stage} 技法须在对应实际流程落实并于定稿完整看听检查：${planned.map(item => item.label).join("、")}；当前视觉生成不代表已完成。`);
     }
+    if (selectedLooks.size) sections["本镜造型"] = [...selectedLooks].map(([id, look]) => {
+        const { name, present, wornBy, ...wearState } = state.start.wardrobe[look.id] ?? {};
+        const wear = describeCompactRecord(wearState);
+        return `${projectAssets.get(id)!.name}穿「${look.name}」${look.description ? `（${look.description}）` : ""}，保持该角色定装图中的身份与穿搭；穿脱按镜头动作执行。${wear ? `起始穿着状态：${wear}。` : ""}`;
+    }).join(" ");
+    for (const [id, look] of Object.entries(resolvedLooks)) {
+        if (!relevantIds.has(id)) continue;
+        const name = projectAssets.get(id)!.name;
+        const end = look.lookId ? shot.intendedStateDelta?.wardrobe?.[look.lookId]?.note : shot.intendedStateDelta?.characters?.[id]?.defaultWearNote;
+        if (!look.lookId && look.wearNote) sections["本镜造型"] = J([sections["本镜造型"], `${name}的默认定装起始状态：${look.wearNote}。`]);
+        if (kind === "video" && typeof end === "string" && end.trim()) sections["本镜造型"] = J([sections["本镜造型"], `${name}的镜尾穿着状态：${end}。`]);
+    }
     const prompt = renderCompiledPrompt(sections);
     if (kind === "video") {
         // ACT: 运动预算与夜景防美化仅作提醒，不带「创作准备未完成：」前缀，避免误触发 requireCompiledInputs 硬阻断。
@@ -719,7 +746,7 @@ export function compileShot(s: Scope, shotId: string, kind: "image" | "video", m
     for (const key of ["surface", "imaging", "world", "cinematic", ...(kind === "video" ? ["motion"] : [])]) {
         if (!shot.realism?.[key]?.trim()) warnings.push(`未填写真实感规格：${key}`);
     }
-    return { prompt, negativePrompt, inputs, degradations, warnings, freedomMap: freedom, sections };
+    return { resolvedLooks, prompt, negativePrompt, inputs, degradations, warnings, freedomMap: freedom, sections };
 }
 void all; void route;
 export type { Policy };

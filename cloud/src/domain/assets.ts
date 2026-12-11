@@ -3,6 +3,8 @@ import { bad, conflict, notFound, now, ulid } from "../util.ts";
 import { SCHEMA_VERSION, assetInput } from "./schema.ts";
 import type { z } from "zod";
 
+import { validateLookOwner } from "./characterLooks.ts";
+
 type AssetIn = z.infer<typeof assetInput>;
 
 /** 气质标签只用于检索去重，不参与生成编译，也不进入锁定语义。 */
@@ -20,6 +22,7 @@ export const mergeAssetPatch = (data: Record<string, any>, patch: Partial<AssetI
 
 export function createAsset(s: Scope, projectId: string, input: AssetIn, parentAssetId?: string) {
     const { type, name, ...rest } = input;
+    validateLookOwner(s, projectId, type, rest.attributes);
     const a = s.insert("assets", { project_id: projectId, type, name, version: 1, schema_version: SCHEMA_VERSION, approval_status: "draft", parent_asset_id: parentAssetId ?? null, data: rest });
     s.insert("asset_versions", { asset_id: a.id, version: 1, snapshot: snapshot(a), approval_status: "draft" });
     return a;
@@ -33,6 +36,8 @@ export function updateAsset(s: Scope, id: string, patch: Partial<AssetIn>) {
     const { name, type, ...rest } = patch;
     const { id: _i, workspaceId, projectId, version, schemaVersion, approvalStatus, approvedVersion, parentAssetId, createdAt, updatedAt, deletedAt, name: n0, type: t0, ...data } = a;
     const merged = mergeAssetPatch(data, rest);
+    validateLookOwner(s, a.projectId, a.type, merged.attributes);
+    if (a.attributes?.characterLook && (!merged.attributes.characterLook || merged.attributes.wornBy !== a.attributes.wornBy)) throw bad("已建立的本片造型须保留角色归属");
     const upd = s.update("assets", id, { ...(name ? { name } : {}), data: merged });
     run("UPDATE asset_versions SET snapshot=? WHERE asset_id=? AND version=? AND workspace_id=?", JSON.stringify(snapshot(upd)), id, upd.version, s.workspaceId);
     return upd;
@@ -58,6 +63,8 @@ export function newAssetVersion(s: Scope, id: string, patch: Partial<AssetIn>) {
     const next = a.version + 1;
     const { id: _i, workspaceId, projectId, version, schemaVersion, approvalStatus, approvedVersion, parentAssetId, createdAt, updatedAt, deletedAt, name, type, ...data } = a;
     const merged = mergeAssetPatch(data, patch);
+    validateLookOwner(s, a.projectId, a.type, merged.attributes);
+    if (a.attributes?.characterLook && (!merged.attributes.characterLook || merged.attributes.wornBy !== a.attributes.wornBy)) throw bad("已建立的本片造型须保留角色归属");
     const u = s.update("assets", id, { version: next, approval_status: "draft", data: merged, ...(patch.name ? { name: patch.name } : {}) });
     s.insert("asset_versions", { asset_id: id, version: next, snapshot: snapshot(u), approval_status: "draft" });
     return u;
@@ -71,6 +78,7 @@ export function rollbackAsset(s: Scope, id: string, toVersion: number, actor: st
     if (!v) throw notFound("asset version");
     if (v.approval_status !== "approved") throw bad("can only roll back to an approved version");
     const snap = JSON.parse(v.snapshot);
+    validateLookOwner(s, a.projectId, snap.type, snap.attributes);
     const next = Math.max(...all("SELECT version FROM asset_versions WHERE asset_id=?", id).map((r) => r.version)) + 1;
     const { name, type, ...data } = snap;
     return tx(() => {

@@ -1,6 +1,7 @@
 import { all, run, tx, type Scope } from "../db.ts";
 import { bad, j } from "../util.ts";
 import { shotInput } from "./schema.ts";
+import { defaultLookReference, isCharacterLook, validateLookSelection, wardrobeSceneKey } from "./characterLooks.ts";
 
 export type State = { characters: Record<string, any>; wardrobe: Record<string, any>; props: Record<string, any>; environment: Record<string, any>; lighting: Record<string, any>; motion: Record<string, any>; emotional: Record<string, any> };
 export const emptyState = (): State => ({ characters: {}, wardrobe: {}, props: {}, environment: {}, lighting: {}, motion: {}, emotional: {} });
@@ -28,6 +29,11 @@ export function validateStateDelta(s: Scope, projectId: string, delta: unknown) 
             if (value === null) continue;
             const asset = s.get("assets", id);
             if (!asset || asset.projectId !== projectId || KIND_BY_TYPE[asset.type] !== group) throw bad(`状态 ${group}.${id} 须引用本项目对应类型的真实资产`);
+            if (group === "characters" && value.defaultWearNote != null && (asset.type !== "Character" || typeof value.defaultWearNote !== "string")) throw bad("默认定装的穿着状态须为角色的文字说明");
+            if (group === "characters" && value.wardrobeId != null) {
+                const look = typeof value.wardrobeId === "string" && s.get("assets", value.wardrobeId);
+                if (!look || look.projectId !== projectId || look.type !== "Wardrobe" || (look.attributes?.wornBy && look.attributes.wornBy !== id)) throw bad("穿着状态须引用本项目中适用于该角色的服装");
+            }
         }
     }
     return parsed.data;
@@ -51,8 +57,18 @@ export function shotLighting(shot: Record<string, any>, start: State["lighting"]
     };
 }
 
+type LookSource = "shot" | "scene" | "continuity" | "default";
+type LookChoice = { lookId?: string | null; source: LookSource };
+
+function chooseLook(shot: Record<string, any>, id: string, sceneLooks: Record<string, string | null>, inheritedId?: string): LookChoice {
+    if (Object.hasOwn(shot.wardrobeByCharacter ?? {}, id)) return { lookId: shot.wardrobeByCharacter[id], source: "shot" };
+    if (Object.hasOwn(sceneLooks, id)) return { lookId: sceneLooks[id], source: "scene" };
+    if (inheritedId) return { lookId: inheritedId, source: shot.assetIds.includes(inheritedId) ? "shot" : "continuity" };
+    return { source: "default" };
+}
+
 /** Seed entries for assets that first appear in this shot (their baseline is the asset itself, not a guess). */
-function seed(state: State, shot: any, assets: Map<string, any>, newScene: boolean): State {
+function seed(state: State, shot: any, assets: Map<string, any>, newScene: boolean, sceneLooks: Record<string, string | null>): State {
     const s = structuredClone(state);
     for (const id of shot.assetIds ?? []) {
         const a = assets.get(id);
@@ -64,6 +80,23 @@ function seed(state: State, shot: any, assets: Map<string, any>, newScene: boole
             const c = s.characters[a.attributes.wornBy] ?? (s.characters[a.attributes.wornBy] = {});
             if (!c.wardrobeId) c.wardrobeId = id;
         }
+    }
+    for (const id of shot.assetIds ?? []) {
+        if (assets.get(id)?.type !== "Character") continue;
+        const person = s.characters[id];
+        const crossedCut = newScene && !shot.continuityFromShotId;
+        if (crossedCut && isCharacterLook(assets.get(person.wardrobeId)) && !shot.assetIds.includes(person.wardrobeId)) delete person.wardrobeId;
+        const choice = chooseLook(shot, id, sceneLooks, person.wardrobeId);
+        if (crossedCut || state.characters[id]?.wardrobeId || choice.lookId) delete person.defaultWearNote;
+        if (choice.lookId === null) { delete person.wardrobeId; continue; }
+        if (!choice.lookId) continue;
+        const look = assets.get(choice.lookId);
+        if (!isCharacterLook(look) || look.attributes.wornBy !== id) {
+            if (choice.source === "scene" || Object.hasOwn(shot.wardrobeByCharacter ?? {}, id)) throw bad("本场或本镜的角色造型已失效，请重新选择");
+            continue;
+        }
+        person.wardrobeId = look.id;
+        if (crossedCut || state.characters[id]?.wardrobeId !== look.id || !s.wardrobe[look.id]) s.wardrobe[look.id] = { name: look.name, wornBy: id, present: true };
     }
     const prior = newScene ? {} : s.lighting;
     const { worldSource, directionSpace, keyDirection, timeOfDay, colorTemp } = shotLighting(shot, prior);
@@ -92,9 +125,9 @@ export function recomputeStates(s: Scope, sequenceId: string) {
         if (shot.continuityFromShotId && !reference) throw bad("接戏来源须为同项目中更早序列的镜头或本序列更早镜头，不能跨项目、向后引用或引用已删除镜头；请先调整接戏依赖");
         // ACT: 新分镜只沿明确的事件线继承；旧记录保持原语义，不改写已有素材或自动猜测平行叙事。
         const inherited = reference?.state ?? (shot.continuity ? null : previousState);
-        const sceneId = shot.sceneId ?? (shot.source?.sceneId ? JSON.stringify([current.id, shot.source.revisionId, shot.source.sceneId]) : null);
+        const sceneId = wardrobeSceneKey(shot) ? JSON.stringify([current.id, wardrobeSceneKey(shot)]) : null;
         const priorScene = reference ? reference.sceneId : previousScene;
-        const start = seed(inherited ?? emptyState(), shot, assets, sceneId !== priorScene);
+        const start = seed(inherited ?? emptyState(), shot, assets, sceneId !== priorScene, current.wardrobeByScene?.[wardrobeSceneKey(shot)] ?? {});
         const approved = shot.approvedTakeId ? s.get("takes", shot.approvedTakeId) : null;
         const result = applyDelta(start, approved?.meta?.observedStateDelta ?? shot.intendedStateDelta ?? {});
         for (const [kind, data] of [["start", start], ["result", result]] as const) {
@@ -107,6 +140,24 @@ export function recomputeStates(s: Scope, sequenceId: string) {
         previousScene = sceneId;
       }
     }
+  });
+}
+
+export function setSceneWardrobe(s: Scope, shot: Record<string, any>, characterId: string, lookId: string | null) {
+  validateLookSelection(s, shot, characterId, lookId);
+  const key = wardrobeSceneKey(shot);
+  if (!key) throw bad("请先给镜头指定场次");
+  return tx(() => {
+    const sequence = s.get("sequences", shot.sequenceId)!;
+    const wardrobeByScene = { ...sequence.wardrobeByScene };
+    const selections = { ...wardrobeByScene[key] };
+    if (lookId) selections[characterId] = lookId;
+    else delete selections[characterId];
+    if (Object.keys(selections).length) wardrobeByScene[key] = selections;
+    else delete wardrobeByScene[key];
+    run("UPDATE sequences SET data=json_set(COALESCE(data,'{}'),'$.wardrobeByScene',json(?)) WHERE id=? AND workspace_id=?", j(wardrobeByScene), sequence.id, s.workspaceId);
+    recomputeStates(s, sequence.id);
+    return wardrobeByScene;
   });
 }
 
@@ -131,4 +182,27 @@ export function statesOf(s: Scope, shotId: string): { start: State; result: Stat
     const shot = s.get("shots", shotId);
     const take = shot?.approvedTakeId ? s.get("takes", shot.approvedTakeId) : null;
     return { start: strip(pick("start")), result: strip(pick("result")), source: take?.meta?.observedStateDelta ? "observed" : "planned" };
+}
+
+/** 保存后的编译和界面均以实际起态为准；草稿预览用同一 seed 从所选接戏镜头试算，不落盘。 */
+export function shotLooks(s: Scope, shot: Record<string, any>, start?: State, projectAssets?: Map<string, Record<string, any>>) {
+  const assets = projectAssets ?? new Map(s.list("assets", { projectId: shot.projectId }).map(asset => [asset.id, asset]));
+  const sceneLooks = s.get("sequences", shot.sequenceId)?.wardrobeByScene?.[wardrobeSceneKey(shot)] ?? {};
+  if (!start) {
+    const previous = continuityPredecessor(s, shot);
+    const sameScene = previous && previous.sequenceId === shot.sequenceId && wardrobeSceneKey(previous) === wardrobeSceneKey(shot);
+    start = seed(previous ? statesOf(s, previous.id).result : emptyState(), shot, assets, !sameScene, sceneLooks);
+  }
+  const looks: Record<string, { lookId: string | null; name: string; referenceMediaId: string | null; source: LookSource; wearNote: string }> = {};
+  for (const id of shot.visibleAssetIds ?? shot.assetIds) {
+    const person = assets.get(id);
+    if (person?.type !== "Character") continue;
+    const choice = chooseLook(shot, id, sceneLooks, start.characters[id]?.wardrobeId);
+    const selected = assets.get(choice.lookId ?? "");
+    const look = isCharacterLook(selected) && selected.attributes.wornBy === id ? selected : null;
+    const wearNote = look ? start.wardrobe[look.id]?.note : start.characters[id]?.defaultWearNote;
+    const reference = look ? look.attributes.authoritativeReference : defaultLookReference(s, person);
+    looks[id] = { lookId: look?.id ?? null, name: look?.name ?? "默认定装", referenceMediaId: reference ?? null, source: choice.source === "default" && wearNote ? "continuity" : choice.source, wearNote: typeof wearNote === "string" ? wearNote : "" };
+  }
+  return looks;
 }

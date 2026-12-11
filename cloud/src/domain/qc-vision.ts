@@ -1,3 +1,4 @@
+import { dressedCharacter, isCharacterLook } from "./characterLooks.ts";
 import { qualityReviewPlan } from "@toonflow/tool-media-generation/runtime";
 import { shotFingerprint } from "./realism.ts";
 import type { Scope } from "../db.ts";
@@ -147,6 +148,10 @@ export async function autoObserve(s: Scope, shotId: string, type: "keyframe" | "
   const visibleIds = (shot.visibleAssetIds ?? shot.assetIds) as string[];
   const assetIds = [...new Set([...visibleIds, ...visibleIds.map(id => startingState.characters[id]?.wardrobeId).filter((id): id is string => !!id)])];
   const assets = assetIds.map(assetId => s.get("assets", assetId)).filter((asset): asset is NonNullable<typeof asset> => !!asset);
+  for (const [index, asset] of assets.entries()) {
+    const look = assets.find(item => item.id === startingState.characters[asset.id]?.wardrobeId && isCharacterLook(item) && item.attributes.wornBy === asset.id);
+    if (look) assets[index] = dressedCharacter(asset, look);
+  }
   const expectedCharacters = assets.filter(asset => ["Character", "Creature"].includes(asset.type)).map(asset => ({ id: asset.id, name: asset.name }));
   const initiallyHiddenNames = (shot.initiallyHiddenAssetIds ?? []).map((id: string) => s.get("assets", id)?.name ?? id);
   const look = effectiveLook(s, shot.projectId, shot.sequenceId, shotId);

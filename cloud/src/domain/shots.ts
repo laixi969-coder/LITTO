@@ -7,6 +7,8 @@ import type { z } from "zod";
 import { techniqueIssues } from "@toonflow/tool-media-generation/filmTechniques";
 import { musicSource } from "./music.ts";
 
+import { validateLookSelection } from "./characterLooks.ts";
+
 export const shotPartial = shotInput.partial();
 
 export function validateVisibleAssets(input: Pick<ShotInput, "assetIds" | "visibleAssetIds" | "initiallyHiddenAssetIds" | "creativeBrief">) {
@@ -44,6 +46,7 @@ function validateShotDirection(input: Record<string, any>) {
 }
 
 export function createShot(s: Scope, projectId: string, input: ShotInput) {
+    for (const [characterId, lookId] of Object.entries(input.wardrobeByCharacter ?? {})) validateLookSelection(s, { ...input, projectId }, characterId, lookId);
     validateEpisode(s, input);
     validateVisibleAssets(input);
     validateShotDirection(input);
@@ -64,11 +67,13 @@ export function createShot(s: Scope, projectId: string, input: ShotInput) {
 }
 
 /** Changing the core intent of a shot that already has a Hero Frame / Approved Take must be confirmed (PRD §13). */
-const CORE = ["source", "continuityFromShotId", "continuity", "sceneId", "narrativeFunction", "action", "assetIds", "visibleAssetIds", "initiallyHiddenAssetIds", "camera", "lighting", "realism", "freedomMap", "performance", "blocking", "intendedStateDelta", "duration", "subtitle", "generationDuration", "inspectionRegion", "musicVideo", "interactions", "creativeBrief", "advertising", "techniques"] as const;
+const CORE = ["source", "continuityFromShotId", "continuity", "sceneId", "narrativeFunction", "action", "assetIds", "wardrobeByCharacter", "visibleAssetIds", "initiallyHiddenAssetIds", "camera", "lighting", "realism", "freedomMap", "performance", "blocking", "intendedStateDelta", "duration", "subtitle", "generationDuration", "inspectionRegion", "musicVideo", "interactions", "creativeBrief", "advertising", "techniques"] as const;
 export function updateShot(s: Scope, id: string, patch: Partial<ShotInput>, confirm = false) {
     const shot = s.get("shots", id);
     if (!shot) throw notFound("shot");
-    validateEpisode(s, { ...shot, ...patch } as ShotInput);
+    const updated = { ...shot, ...patch };
+    for (const [characterId, lookId] of Object.entries(updated.wardrobeByCharacter ?? {})) validateLookSelection(s, updated, characterId, lookId as string | null);
+    validateEpisode(s, updated as ShotInput);
     validateVisibleAssets({ ...shot, ...patch } as ShotInput);
     validateShotDirection({ ...shot, ...patch } as ShotInput);
     if (patch.intendedStateDelta !== undefined) validateStateDelta(s, shot.projectId, patch.intendedStateDelta);
